@@ -32,7 +32,10 @@
           "backgroundColor": "#FFFFFF"
         }
       ],
-      "expo-router"
+      "expo-router",
+      "expo-audio",
+      "expo-asset",
+      "expo-contacts"
     ]
   }
 }
