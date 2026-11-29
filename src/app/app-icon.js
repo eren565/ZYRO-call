@@ -35,6 +35,7 @@ const IconGridCard = React.memo(function IconGridCard({
   item,
   selected,
   cardWidth,
+  isLastInRow,
   theme,
   onSelect,
 }) {
@@ -44,74 +45,79 @@ const IconGridCard = React.memo(function IconGridCard({
       accessibilityRole="radio"
       accessibilityState={{ selected }}
       accessibilityLabel={item.label}
-      style={({ pressed }) => ({
+      className="active:opacity-85"
+      style={{
         width: cardWidth,
-        height: 118,
-        borderRadius: 16,
-        borderWidth: 2,
-        borderColor: selected ? theme.accent : theme.divider,
-        backgroundColor: selected
-          ? theme.accentSoft
-          : pressed
-            ? theme.pressed
-            : theme.surface,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 8,
-        paddingVertical: 10,
-      })}
+        marginRight: isLastInRow ? 0 : GRID_GAP,
+      }}
     >
-      {selected ? (
-        <View
-          style={{
-            position: 'absolute',
-            top: 7,
-            right: 7,
-            width: 20,
-            height: 20,
-            borderRadius: 10,
-            backgroundColor: theme.accent,
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 2,
-          }}
-        >
-          <Check size={12} color="#FFFFFF" strokeWidth={3} />
-        </View>
-      ) : null}
-
       <View
         style={{
-          width: 72,
-          height: 72,
-          borderRadius: 18,
-          backgroundColor: item.bgColor,
-          borderWidth: 1,
-          borderColor: selected ? theme.accent : item.ringColor,
+          width: cardWidth,
+          height: 122,
+          borderRadius: 16,
+          borderWidth: 2,
+          borderColor: selected ? theme.accent : theme.divider,
+          backgroundColor: selected ? theme.accentSoft : theme.surface,
           alignItems: 'center',
           justifyContent: 'center',
-          overflow: 'hidden',
+          paddingHorizontal: 6,
+          paddingVertical: 10,
         }}
       >
-        <Image
-          source={item.source}
-          style={{ width: 66, height: 66 }}
-          resizeMode="contain"
-        />
-      </View>
+        {selected ? (
+          <View
+            style={{
+              position: 'absolute',
+              top: 7,
+              right: 7,
+              width: 20,
+              height: 20,
+              borderRadius: 10,
+              backgroundColor: theme.accent,
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 2,
+            }}
+          >
+            <Check size={12} color="#FFFFFF" strokeWidth={3} />
+          </View>
+        ) : null}
 
-      <Text
-        numberOfLines={1}
-        style={{
-          color: theme.textPrimary,
-          marginTop: 7,
-          fontSize: 12,
-          fontWeight: '700',
-          textAlign: 'center',
-        }}
-      >
-        {item.label}
-      </Text>
+        <View
+          style={{
+            width: 72,
+            height: 72,
+            borderRadius: 18,
+            backgroundColor: item.bgColor,
+            borderWidth: 1,
+            borderColor: selected ? theme.accent : item.ringColor,
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+          }}
+        >
+          <Image
+            source={item.source}
+            style={{ width: 78, height: 78 }}
+            resizeMode="contain"
+          />
+        </View>
+
+        <Text
+          numberOfLines={1}
+          style={{
+            color: theme.textPrimary,
+            marginTop: 8,
+            fontSize: 11.5,
+            fontWeight: '700',
+            textAlign: 'center',
+            width: '100%',
+          }}
+        >
+          {item.label}
+        </Text>
+      </View>
     </Pressable>
   );
 });
@@ -154,7 +160,7 @@ export default function AppIconScreen() {
 
   const numColumns = width < 340 ? 2 : 3;
   const cardWidth = useMemo(() => {
-    const usable = Math.max(width - HORIZONTAL_PADDING * 2, 200);
+    const usable = Math.max(width - HORIZONTAL_PADDING * 2, 240);
     return Math.floor((usable - GRID_GAP * (numColumns - 1)) / numColumns);
   }, [width, numColumns]);
 
@@ -207,16 +213,17 @@ export default function AppIconScreen() {
   };
 
   const renderGridItem = useCallback(
-    ({ item }) => (
+    ({ item, index }) => (
       <IconGridCard
         item={item}
         selected={draftIconId === item.id}
         cardWidth={cardWidth}
+        isLastInRow={(index + 1) % numColumns === 0}
         theme={theme}
         onSelect={handleSelectCard}
       />
     ),
-    [draftIconId, cardWidth, theme, handleSelectCard]
+    [draftIconId, cardWidth, numColumns, theme, handleSelectCard]
   );
 
   const renderHeader = () => (
@@ -271,7 +278,9 @@ export default function AppIconScreen() {
             fontWeight: '600',
           }}
         >
-          {hasUnsavedChanges ? 'Selected ZYRO Icon (Unsaved)' : 'Selected ZYRO Icon'}
+          {hasUnsavedChanges
+            ? 'Selected ZYRO Icon (Unsaved)'
+            : 'Selected ZYRO Icon'}
         </Text>
 
         <View
@@ -347,10 +356,6 @@ export default function AppIconScreen() {
           paddingTop: 12,
           paddingBottom: 20,
         }}
-        columnWrapperStyle={{
-          gap: GRID_GAP,
-          justifyContent: 'flex-start',
-        }}
         ItemSeparatorComponent={() => <View style={{ height: GRID_GAP }} />}
       />
 
@@ -371,40 +376,44 @@ export default function AppIconScreen() {
           accessibilityRole="button"
           accessibilityLabel="Save Changes"
           accessibilityState={{ disabled: !hasUnsavedChanges || saving }}
-          style={({ pressed }) => ({
-            backgroundColor: hasUnsavedChanges
-              ? theme.accent
-              : theme.surfaceSecondary,
-            borderWidth: hasUnsavedChanges ? 0 : 1,
-            borderColor: theme.divider,
-            borderRadius: 16,
-            height: 50,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            opacity: pressed && hasUnsavedChanges ? 0.88 : 1,
-          })}
+          className="w-full active:opacity-85"
         >
-          {saving ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : !hasUnsavedChanges ? (
-            <Check size={17} color={theme.textSecondary} strokeWidth={2.5} />
-          ) : null}
-
-          <Text
+          <View
             style={{
-              color: hasUnsavedChanges ? '#FFFFFF' : theme.textSecondary,
-              fontSize: 15,
-              fontWeight: '700',
+              backgroundColor: hasUnsavedChanges
+                ? theme.accent
+                : theme.surfaceSecondary,
+              borderWidth: hasUnsavedChanges ? 0 : 1,
+              borderColor: theme.divider,
+              borderRadius: 16,
+              height: 50,
+              width: '100%',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
             }}
           >
-            {saving
-              ? 'Saving...'
-              : hasUnsavedChanges
-                ? 'Save Changes'
-                : 'Saved'}
-          </Text>
+            {saving ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : !hasUnsavedChanges ? (
+              <Check size={17} color={theme.textSecondary} strokeWidth={2.5} />
+            ) : null}
+
+            <Text
+              style={{
+                color: hasUnsavedChanges ? '#FFFFFF' : theme.textSecondary,
+                fontSize: 15,
+                fontWeight: '700',
+              }}
+            >
+              {saving
+                ? 'Saving...'
+                : hasUnsavedChanges
+                  ? 'Save Changes'
+                  : 'Saved'}
+            </Text>
+          </View>
         </Pressable>
       </View>
     </SafeAreaView>

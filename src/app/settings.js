@@ -164,13 +164,11 @@ export default function SettingsScreen() {
                     hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={`Preview ${style.label}`}
-                    style={({ pressed }) => ({
-                      backgroundColor: pressed
-                        ? theme.accentSoft
-                        : theme.surfaceSecondary,
+                    style={{
+                      backgroundColor: theme.surfaceSecondary,
                       borderColor: theme.divider,
-                    })}
-                    className="flex-row items-center gap-1 rounded-full border px-2.5 py-1.5"
+                    }}
+                    className="flex-row items-center gap-1 rounded-full border px-2.5 py-1.5 active:opacity-75"
                   >
                     <Volume2 size={13} color={theme.accent} />
                     <Text
