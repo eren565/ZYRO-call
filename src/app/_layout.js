@@ -1,5 +1,5 @@
 import '../../global.css';
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Asset } from 'expo-asset';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -29,13 +29,23 @@ function RootNavigator() {
     }
   }, [preferences.dialerSoundEnabled, preferences.dialerSoundStyle]);
 
+  const stackScreenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      animation: 'slide_from_right',
+      contentStyle: { backgroundColor: theme.background },
+      freezeOnBlur: true,
+    }),
+    [theme.background]
+  );
+
   return (
     <>
       <StatusBar
         style={theme.isDark ? 'light' : 'dark'}
         backgroundColor={theme.background}
       />
-      <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
+      <Stack screenOptions={stackScreenOptions}>
         <Stack.Screen name="index" options={{ animation: 'none' }} />
         <Stack.Screen
           name="loading"

@@ -407,17 +407,43 @@ function normalizeState(raw) {
   };
 }
 
+let cachedAvatarState = null;
+let inFlightAvatarLoadPromise = null;
+
 /**
- * Loads persisted multi-collection Avatar Library state from AsyncStorage.
+ * Returns synchronously cached Avatar Library state if already loaded.
+ */
+export function getCachedAvatarLibraryState() {
+  return cachedAvatarState;
+}
+
+/**
+ * Loads persisted multi-collection Avatar Library state from memory cache or AsyncStorage.
  */
 export async function loadAvatarLibraryState() {
-  try {
-    const raw = await AsyncStorage.getItem(AVATAR_LIBRARY_STORAGE_KEY);
-    if (!raw) return buildDefaultState();
-    return normalizeState(JSON.parse(raw));
-  } catch {
-    return buildDefaultState();
+  if (cachedAvatarState) {
+    return cachedAvatarState;
   }
+  if (inFlightAvatarLoadPromise) {
+    return inFlightAvatarLoadPromise;
+  }
+
+  inFlightAvatarLoadPromise = AsyncStorage.getItem(AVATAR_LIBRARY_STORAGE_KEY)
+    .then((raw) => {
+      cachedAvatarState = raw
+        ? normalizeState(JSON.parse(raw))
+        : buildDefaultState();
+      return cachedAvatarState;
+    })
+    .catch(() => {
+      cachedAvatarState = buildDefaultState();
+      return cachedAvatarState;
+    })
+    .finally(() => {
+      inFlightAvatarLoadPromise = null;
+    });
+
+  return inFlightAvatarLoadPromise;
 }
 
 /**
@@ -425,6 +451,7 @@ export async function loadAvatarLibraryState() {
  */
 export async function saveAvatarLibraryState(nextState) {
   const clean = normalizeState(nextState);
+  cachedAvatarState = clean;
   await AsyncStorage.setItem(AVATAR_LIBRARY_STORAGE_KEY, JSON.stringify(clean));
   notifyListeners(clean);
   return clean;

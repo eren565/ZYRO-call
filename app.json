@@ -37,7 +37,14 @@
       "expo-audio",
       "expo-asset",
       "expo-contacts",
-      "./plugins/withZyroLauncherIcons"
+      "./plugins/withZyroLauncherIcons",
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow ZYRO to choose custom background images and videos for your contact profiles."
+        }
+      ]
     ]
   }
 }

@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  InteractionManager,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -12,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import {
   Contact,
   getPermissionsAsync,
@@ -21,7 +22,9 @@ import {
 import { Check, Phone, Star, User, UserPlus } from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
 import { useAppPreferences } from '../context/AppPreferencesContext';
+import { invalidateContactsCache } from '../utils/contactsHelper';
 import { setContactFavoriteStatus } from '../utils/favoritesStorage';
+import { safeBack } from '../utils/navigation';
 
 const PHONE_LABELS = ['mobile', 'work', 'home'];
 
@@ -41,6 +44,14 @@ export default function AddContactScreen() {
   const [phoneLabel, setPhoneLabel] = useState('mobile');
   const [markAsFavorite, setMarkAsFavorite] = useState(false);
   const [saving, setSaving] = useState(false);
+  const firstNameInputRef = useRef(null);
+
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() => {
+      firstNameInputRef.current?.focus();
+    });
+    return () => task.cancel();
+  }, []);
 
   useEffect(() => {
     if (typeof params.number === 'string' && params.number.trim().length > 0) {
@@ -98,7 +109,8 @@ export default function AddContactScreen() {
         await setContactFavoriteStatus(created.id, true);
       }
 
-      router.back();
+      invalidateContactsCache();
+      safeBack();
     } catch (error) {
       Alert.alert(
         'Could Not Save Contact',
@@ -161,11 +173,11 @@ export default function AddContactScreen() {
               >
                 <User size={18} color={isDark ? '#9CA3AF' : '#64748B'} />
                 <TextInput
+                  ref={firstNameInputRef}
                   value={firstName}
                   onChangeText={setFirstName}
                   placeholder="Enter first name"
                   placeholderTextColor={isDark ? '#6B7280' : '#94A3B8'}
-                  autoFocus
                   returnKeyType="next"
                   className={`flex-1 text-base font-medium ${
                     isDark ? 'text-[#F9FAFB]' : 'text-slate-900'

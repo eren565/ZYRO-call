@@ -96,3 +96,58 @@ export async function placeCallWithSimAsync(phoneNumber, subscriptionId) {
     };
   }
 }
+
+/**
+ * Checks whether native Android Call Log querying is supported in this binary.
+ */
+export function isNativeCallLogAvailable() {
+  return Boolean(NativeSimManager?.getCallLogsForNumbersAsync);
+}
+
+/**
+ * Requests Android READ_CALL_LOG permission when running in a native build.
+ */
+export async function requestCallLogPermissionAsync() {
+  if (!NativeSimManager?.requestCallLogPermissionAsync) {
+    return { granted: false, status: 'unavailable' };
+  }
+  try {
+    return await NativeSimManager.requestCallLogPermissionAsync();
+  } catch {
+    return { granted: false, status: 'denied' };
+  }
+}
+
+/**
+ * Reads native Android CallLog records matching any of the contact's phone numbers.
+ */
+export async function getCallLogsForNumbersAsync(numbers = [], limit = 20) {
+  if (
+    Platform.OS !== 'android' ||
+    !NativeSimManager?.getCallLogsForNumbersAsync
+  ) {
+    return {
+      supported: false,
+      permissionGranted: false,
+      calls: [],
+    };
+  }
+
+  try {
+    const res = await NativeSimManager.getCallLogsForNumbersAsync(
+      Array.isArray(numbers) ? numbers : [],
+      limit
+    );
+    return {
+      supported: Boolean(res?.supported),
+      permissionGranted: Boolean(res?.permissionGranted),
+      calls: Array.isArray(res?.calls) ? res.calls : [],
+    };
+  } catch {
+    return {
+      supported: false,
+      permissionGranted: false,
+      calls: [],
+    };
+  }
+}

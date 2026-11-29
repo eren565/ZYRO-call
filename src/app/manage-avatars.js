@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
-  Image,
   Modal,
   Platform,
   Pressable,
@@ -11,8 +10,9 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { Check, SlidersHorizontal, UserCheck, X } from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
 import { useAppPreferences } from '../context/AppPreferencesContext';
@@ -20,10 +20,12 @@ import {
   CHRONICLES_PACK_ID,
   assignManualAvatarsToContacts,
   getAvatarCollectionById,
+  getCachedAvatarLibraryState,
   loadAvatarLibraryState,
   saveCollectionSelectedIds,
 } from '../utils/avatarLibraryStorage';
 import { fetchDeviceContacts } from '../utils/contactsHelper';
+import { safeBack } from '../utils/navigation';
 
 const AvatarGridCell = React.memo(
   function AvatarGridCell({ item, isSelected, selectionMode, isDark, onToggle }) {
@@ -63,14 +65,21 @@ const AvatarGridCell = React.memo(
 
         <Image
           source={item.source}
-          className={`mt-1 h-16 w-16 overflow-hidden rounded-full border-2 ${
-            isSelected
-              ? 'border-green-500'
+          recyclingKey={item.id}
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          style={{
+            marginTop: 4,
+            width: 64,
+            height: 64,
+            borderRadius: 32,
+            borderWidth: 2,
+            borderColor: isSelected
+              ? '#22C55E'
               : isDark
-                ? 'border-[#3E4250]'
-                : 'border-slate-200'
-          }`}
-          resizeMode="cover"
+                ? '#3E4250'
+                : '#E2E8F0',
+          }}
         />
 
         <Text
@@ -113,8 +122,15 @@ export default function ManageAvatarsScreen() {
     [collectionId]
   );
 
-  const [selectedIds, setSelectedIds] = useState([]);
-  const [savedSnapshotIds, setSavedSnapshotIds] = useState([]);
+  const initialColIds = useMemo(
+    () =>
+      getCachedAvatarLibraryState()?.collections?.[collection.id]
+        ?.selectedAvatarIds || [],
+    [collection.id]
+  );
+
+  const [selectedIds, setSelectedIds] = useState(initialColIds);
+  const [savedSnapshotIds, setSavedSnapshotIds] = useState(initialColIds);
   const [selectionMode, setSelectionMode] = useState(false);
   const [showManageMenu, setShowManageMenu] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -125,14 +141,19 @@ export default function ManageAvatarsScreen() {
   const [pickedContactIds, setPickedContactIds] = useState([]);
 
   useEffect(() => {
+    let active = true;
     loadAvatarLibraryState()
       .then((state) => {
+        if (!active) return;
         const colIds =
           state.collections?.[collection.id]?.selectedAvatarIds || [];
         setSelectedIds(colIds);
         setSavedSnapshotIds(colIds);
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [collection.id]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
@@ -166,7 +187,7 @@ export default function ManageAvatarsScreen() {
     setSelectedIds(savedSnapshotIds);
     setSelectionMode(false);
     setShowManageMenu(false);
-    router.back();
+    safeBack();
   }, [savedSnapshotIds]);
 
   const handleCancelSelectionBar = useCallback(() => {
@@ -239,7 +260,7 @@ export default function ManageAvatarsScreen() {
       showToastOrAlert(
         `Saved ${selectedIds.length} / ${totalCount} in ${collection.name}`
       );
-      router.back();
+      safeBack();
     } catch {
       Alert.alert('Save Failed', 'Unable to save avatar selection.');
     } finally {
@@ -446,6 +467,10 @@ export default function ManageAvatarsScreen() {
           keyExtractor={keyExtractor}
           renderItem={renderGridItem}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={12}
+          maxToRenderPerBatch={9}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === 'android'}
           className="mt-2.5 flex-1 px-2.5"
           contentContainerStyle={{ paddingBottom: 16 }}
         />

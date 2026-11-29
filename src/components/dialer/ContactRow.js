@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Phone } from 'lucide-react-native';
 
 /**
@@ -53,10 +54,17 @@ const ContactRow = React.memo(
             {avatarSource ? (
               <Image
                 source={avatarSource}
-                className={`h-[42px] w-[42px] overflow-hidden rounded-full border bg-green-100 ${
-                  isDark ? 'border-[#3E4250]' : 'border-slate-200'
-                }`}
-                resizeMode="cover"
+                recyclingKey={String(contact.id)}
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 21,
+                  borderWidth: 1,
+                  borderColor: isDark ? '#3E4250' : '#E2E8F0',
+                  backgroundColor: '#DCFCE7',
+                }}
               />
             ) : (
               <View

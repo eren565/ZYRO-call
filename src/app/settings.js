@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
@@ -15,12 +15,7 @@ import { createKeypadSoundController } from '../utils/keypadAudio';
  * ZYRO Settings screen accessible from the sidebar, header dropdown, and Dialer header.
  */
 export default function SettingsScreen() {
-  const {
-    preferences,
-    theme,
-    updatePreferences,
-    resetPreferences,
-  } = useAppPreferences();
+  const { preferences, theme, updatePreferences } = useAppPreferences();
   const [autoNotesPrompt, setAutoNotesPrompt] = useState(true);
   const previewControllerRef = useRef(null);
   const version = Constants.expoConfig?.version || '1.0.0';
@@ -39,18 +34,21 @@ export default function SettingsScreen() {
     };
   }, []);
 
-  const handleSelectSoundStyle = (styleId) => {
-    updatePreferences({ dialerSoundStyle: styleId });
-    if (soundEnabled) {
-      previewControllerRef.current?.playStyle(styleId);
-    } else {
-      previewControllerRef.current?.stop();
-    }
-  };
+  const handleSelectSoundStyle = useCallback(
+    (styleId) => {
+      updatePreferences({ dialerSoundStyle: styleId });
+      if (soundEnabled) {
+        previewControllerRef.current?.playStyle(styleId);
+      } else {
+        previewControllerRef.current?.stop();
+      }
+    },
+    [soundEnabled, updatePreferences]
+  );
 
-  const handlePreviewSound = (styleId) => {
+  const handlePreviewSound = useCallback((styleId) => {
     previewControllerRef.current?.playStyle(styleId);
-  };
+  }, []);
 
   return (
     <SafeAreaView

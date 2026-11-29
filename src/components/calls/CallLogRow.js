@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -427,11 +428,13 @@ const CallLogRow = React.memo(
                     {avatarSource ? (
                       <Image
                         source={avatarSource}
+                        recyclingKey={String(call.id)}
+                        cachePolicy="memory-disk"
+                        contentFit="cover"
                         style={{
                           width: RECENT_ROW_METRICS.avatarSize,
                           height: RECENT_ROW_METRICS.avatarSize,
                         }}
-                        resizeMode="cover"
                       />
                     ) : (
                       <Text

@@ -1,18 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { Check, ChevronRight, Info, Shuffle } from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
 import { useAppPreferences } from '../context/AppPreferencesContext';
 import {
   AVATAR_COLLECTIONS,
+  getCachedAvatarLibraryState,
   loadAvatarLibraryState,
   setAutoAssignEnabled,
   setCollectionEnabled,
   setSimpleStyleEnabled,
   subscribeAvatarLibrary,
 } from '../utils/avatarLibraryStorage';
+import { safePush } from '../utils/navigation';
 
 /**
  * Avatar Library listing independent collections (Chronicles of the Supernatural
@@ -22,21 +25,24 @@ export default function AvatarLibraryScreen() {
   const { theme } = useAppPreferences();
   const isDark = theme.isDark;
 
-  const [libraryState, setLibraryState] = useState(null);
-
-  const refreshState = useCallback(() => {
-    loadAvatarLibraryState().then(setLibraryState).catch(() => {});
-  }, []);
+  const [libraryState, setLibraryState] = useState(getCachedAvatarLibraryState);
 
   useEffect(() => {
-    refreshState();
     return subscribeAvatarLibrary(setLibraryState);
-  }, [refreshState]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      refreshState();
-    }, [refreshState])
+      let active = true;
+      loadAvatarLibraryState()
+        .then((nextState) => {
+          if (active) setLibraryState(nextState);
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }, [])
   );
 
   const handleToggleCollection = async (collectionId, currentlyEnabled) => {
@@ -57,12 +63,12 @@ export default function AvatarLibraryScreen() {
     setLibraryState(updated);
   };
 
-  const openCollection = (collectionId) => {
-    router.push({
+  const openCollection = useCallback((collectionId) => {
+    safePush({
       pathname: '/manage-avatars',
       params: { collectionId },
     });
-  };
+  }, []);
 
   const simpleStyleActive = Boolean(libraryState?.simpleStyleEnabled);
   const autoAssignEnabled = Boolean(libraryState?.autoAssignEnabled);
@@ -271,14 +277,20 @@ export default function AvatarLibraryScreen() {
                     {collection.previewSource ? (
                       <Image
                         source={collection.previewSource}
-                        className={`h-16 w-16 overflow-hidden rounded-full border-2 ${
-                          isEnabled
-                            ? 'border-green-500'
+                        recyclingKey={collection.id}
+                        cachePolicy="memory-disk"
+                        contentFit="cover"
+                        style={{
+                          width: 64,
+                          height: 64,
+                          borderRadius: 32,
+                          borderWidth: 2,
+                          borderColor: isEnabled
+                            ? '#22C55E'
                             : isDark
-                              ? 'border-[#3E4250]'
-                              : 'border-slate-200'
-                        }`}
-                        resizeMode="cover"
+                              ? '#3E4250'
+                              : '#E2E8F0',
+                        }}
                       />
                     ) : (
                       <View

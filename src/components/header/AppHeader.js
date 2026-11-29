@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -9,7 +9,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   EllipsisVertical,
@@ -23,6 +22,7 @@ import {
 import AppSidebar from '../sidebar/AppSidebar';
 import { HEADER_METRICS } from '../../constants/layout';
 import { useAppPreferences } from '../../context/AppPreferencesContext';
+import { safePush } from '../../utils/navigation';
 
 /**
  * Compact horizontal ZYRO header with:
@@ -30,7 +30,7 @@ import { useAppPreferences } from '../../context/AppPreferencesContext';
  * - Center: Reusable Search TextInput
  * - Right: Three-dot dropdown menu (Settings, Call settings, Help)
  */
-export default function AppHeader({
+const AppHeader = React.memo(function AppHeader({
   searchQuery,
   onSearchChange,
   placeholder = 'Search contacts...',
@@ -52,12 +52,15 @@ export default function AppHeader({
   const isControlled = typeof searchQuery === 'string';
   const currentQuery = isControlled ? searchQuery : internalQuery;
 
-  const handleQueryChange = (text) => {
-    if (!isControlled) {
-      setInternalQuery(text);
-    }
-    onSearchChange?.(text);
-  };
+  const handleQueryChange = useCallback(
+    (text) => {
+      if (!isControlled) {
+        setInternalQuery(text);
+      }
+      onSearchChange?.(text);
+    },
+    [isControlled, onSearchChange]
+  );
 
   useEffect(() => {
     if (dropdownOpen) {
@@ -70,19 +73,19 @@ export default function AppHeader({
       dropdownAnimRef.current = Animated.parallel([
         Animated.timing(dropdownOpacity, {
           toValue: 1,
-          duration: 160,
+          duration: 150,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(dropdownScale, {
           toValue: 1,
-          duration: 160,
+          duration: 150,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(dropdownTranslateY, {
           toValue: 0,
-          duration: 160,
+          duration: 150,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
@@ -93,18 +96,18 @@ export default function AppHeader({
       dropdownAnimRef.current = Animated.parallel([
         Animated.timing(dropdownOpacity, {
           toValue: 0,
-          duration: 130,
+          duration: 120,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(dropdownScale, {
           toValue: 0.92,
-          duration: 130,
+          duration: 120,
           useNativeDriver: true,
         }),
         Animated.timing(dropdownTranslateY, {
           toValue: -6,
-          duration: 130,
+          duration: 120,
           useNativeDriver: true,
         }),
       ]);
@@ -122,22 +125,32 @@ export default function AppHeader({
     dropdownTranslateY,
   ]);
 
-  const handleOpenSidebar = () => {
+  const handleOpenSidebar = useCallback(() => {
+    dropdownAnimRef.current?.stop();
     setDropdownOpen(false);
+    setDropdownMounted(false);
     setSidebarOpen(true);
-  };
+  }, []);
 
-  const handleToggleDropdown = () => {
+  const handleCloseSidebar = useCallback(() => {
+    setSidebarOpen(false);
+  }, []);
+
+  const handleToggleDropdown = useCallback(() => {
     setSidebarOpen(false);
     setDropdownOpen((prev) => !prev);
-  };
+  }, []);
 
-  const handleSelectSettings = () => {
+  const handleSelectSettings = useCallback(() => {
+    dropdownAnimRef.current?.stop();
     setDropdownOpen(false);
-    router.push('/settings');
-  };
+    setDropdownMounted(false);
+    requestAnimationFrame(() => {
+      safePush('/settings');
+    });
+  }, []);
 
-  const handleSelectCallSettings = () => {
+  const handleSelectCallSettings = useCallback(() => {
     setDropdownOpen(false);
     if (onCallSettingsPress) {
       onCallSettingsPress();
@@ -147,9 +160,9 @@ export default function AppHeader({
         'Manage caller ID, haptics, and post-call reminders inside Settings.'
       );
     }
-  };
+  }, [onCallSettingsPress]);
 
-  const handleSelectHelp = () => {
+  const handleSelectHelp = useCallback(() => {
     setDropdownOpen(false);
     if (onHelpPress) {
       onHelpPress();
@@ -159,7 +172,7 @@ export default function AppHeader({
         'Use the tabs to browse Recent Calls, Contacts, Notes, and Favorites, or tap the green dial-pad button to place a call.'
       );
     }
-  };
+  }, [onHelpPress]);
 
   const headerTotalHeight =
     Math.max(HEADER_METRICS.menuButtonSize, HEADER_METRICS.searchHeight) +
@@ -349,8 +362,10 @@ export default function AppHeader({
       {/* Left slide-in navigation sidebar */}
       <AppSidebar
         visible={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
+        onClose={handleCloseSidebar}
       />
     </>
   );
-}
+});
+
+export default AppHeader;

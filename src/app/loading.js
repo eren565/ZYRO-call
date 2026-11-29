@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Contacts from 'expo-contacts';
 import Loading from '../components/loadingscreen/Loading';
 import { resolveLoadingLogoForIcon } from '../constants/appIcons';
 import { useAppInit } from '../context/AppInitContext';
 import { useAppPreferences } from '../context/AppPreferencesContext';
+import { loadAvatarLibraryState } from '../utils/avatarLibraryStorage';
+import { fetchDeviceContacts } from '../utils/contactsHelper';
+import { loadFavoriteState } from '../utils/favoritesStorage';
+import { safeReplace } from '../utils/navigation';
 
 /**
  * Custom animated startup screen that waits for persisted theme/icon preferences
@@ -36,12 +39,12 @@ export default function LoadingScreen() {
 
     navigatedRef.current = true;
     completeInitialization();
-    router.replace('/(tabs)');
+    safeReplace('/(tabs)');
   }, [completeInitialization]);
 
   useEffect(() => {
     if (isInitialized) {
-      router.replace('/(tabs)');
+      safeReplace('/(tabs)');
       return;
     }
 
@@ -55,6 +58,9 @@ export default function LoadingScreen() {
       try {
         await Promise.all([
           Contacts.getPermissionsAsync().catch(() => {}),
+          loadAvatarLibraryState().catch(() => {}),
+          loadFavoriteState().catch(() => {}),
+          fetchDeviceContacts(false).catch(() => {}),
           new Promise((resolve) => setTimeout(resolve, 450)),
         ]);
       } finally {
@@ -83,7 +89,7 @@ export default function LoadingScreen() {
     maybeNavigateToApp();
   }, [maybeNavigateToApp]);
 
-  if (!loaded) {
+  if (!loaded || isInitialized) {
     return (
       <View
         style={{

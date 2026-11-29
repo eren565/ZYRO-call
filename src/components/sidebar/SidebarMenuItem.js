@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 /**
  * Reusable sidebar menu row supporting Tailwind active and pressed states.
  */
-export default function SidebarMenuItem({
+const SidebarMenuItem = React.memo(function SidebarMenuItem({
   label,
   renderIcon,
   active = false,
@@ -46,4 +46,6 @@ export default function SidebarMenuItem({
       </Text>
     </Pressable>
   );
-}
+});
+
+export default SidebarMenuItem;

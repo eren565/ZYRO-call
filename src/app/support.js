@@ -1,7 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import {
   Bug,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
 import { useAppPreferences } from '../context/AppPreferencesContext';
+import { safePush } from '../utils/navigation';
 
 const FAQS = [
   {
@@ -74,7 +74,7 @@ export default function SupportScreen() {
         </View>
 
         <Pressable
-          onPress={() => router.push('/feedback')}
+          onPress={() => safePush('/feedback')}
           style={{
             backgroundColor: theme.surface,
             borderColor: theme.divider,
@@ -102,7 +102,7 @@ export default function SupportScreen() {
         </Pressable>
 
         <Pressable
-          onPress={() => router.push('/troubleshooting')}
+          onPress={() => safePush('/troubleshooting')}
           style={{
             backgroundColor: theme.surface,
             borderColor: theme.divider,

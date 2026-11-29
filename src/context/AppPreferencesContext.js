@@ -270,18 +270,29 @@ export function AppPreferencesProvider({ children }) {
     };
   }, [preferences.themeMode, preferences.accentColor, effectiveSystemScheme]);
 
+  const contextValue = useMemo(
+    () => ({
+      preferences,
+      theme,
+      loaded,
+      updatePreferences,
+      updateCallScreenPref,
+      updateAfterCallPref,
+      resetPreferences,
+    }),
+    [
+      preferences,
+      theme,
+      loaded,
+      updatePreferences,
+      updateCallScreenPref,
+      updateAfterCallPref,
+      resetPreferences,
+    ]
+  );
+
   return (
-    <AppPreferencesContext.Provider
-      value={{
-        preferences,
-        theme,
-        loaded,
-        updatePreferences,
-        updateCallScreenPref,
-        updateAfterCallPref,
-        resetPreferences,
-      }}
-    >
+    <AppPreferencesContext.Provider value={contextValue}>
       {children}
     </AppPreferencesContext.Provider>
   );

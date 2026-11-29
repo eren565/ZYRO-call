@@ -9,6 +9,8 @@ const DEFAULT_STATE = {
 };
 
 const listeners = new Set();
+let cachedState = null;
+let inFlightLoadPromise = null;
 
 function notifyListeners(nextState) {
   for (const listener of listeners) {
@@ -36,16 +38,37 @@ function normalizeState(raw) {
 }
 
 /**
- * Reads persisted favorite contact IDs from local AsyncStorage.
+ * Returns the synchronously cached favorite state if already hydrated.
+ */
+export function getCachedFavoriteState() {
+  return cachedState || DEFAULT_STATE;
+}
+
+/**
+ * Reads persisted favorite contact IDs from memory cache or local AsyncStorage.
  */
 export async function loadFavoriteState() {
-  try {
-    const raw = await AsyncStorage.getItem(FAVORITES_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_STATE };
-    return normalizeState(JSON.parse(raw));
-  } catch {
-    return { ...DEFAULT_STATE };
+  if (cachedState) {
+    return cachedState;
   }
+  if (inFlightLoadPromise) {
+    return inFlightLoadPromise;
+  }
+
+  inFlightLoadPromise = AsyncStorage.getItem(FAVORITES_STORAGE_KEY)
+    .then((raw) => {
+      cachedState = raw ? normalizeState(JSON.parse(raw)) : { ...DEFAULT_STATE };
+      return cachedState;
+    })
+    .catch(() => {
+      cachedState = { ...DEFAULT_STATE };
+      return cachedState;
+    })
+    .finally(() => {
+      inFlightLoadPromise = null;
+    });
+
+  return inFlightLoadPromise;
 }
 
 /**
@@ -53,6 +76,7 @@ export async function loadFavoriteState() {
  */
 export async function saveFavoriteState(nextState) {
   const clean = normalizeState(nextState);
+  cachedState = clean;
   await AsyncStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(clean));
   notifyListeners(clean);
   return clean;

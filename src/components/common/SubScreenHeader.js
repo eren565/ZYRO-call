@@ -1,13 +1,13 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { router } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useAppPreferences } from '../../context/AppPreferencesContext';
+import { safeBack } from '../../utils/navigation';
 
 /**
  * Shared theme-aware top bar with back navigation for secondary ZYRO screens.
  */
-export default function SubScreenHeader({ title, subtitle }) {
+const SubScreenHeader = React.memo(function SubScreenHeader({ title, subtitle }) {
   const { theme } = useAppPreferences();
 
   return (
@@ -19,7 +19,7 @@ export default function SubScreenHeader({ title, subtitle }) {
       className="flex-row items-center gap-3 border-b px-4 py-3"
     >
       <Pressable
-        onPress={() => router.back()}
+        onPress={() => safeBack()}
         accessibilityRole="button"
         accessibilityLabel="Go back"
         style={({ pressed }) => ({
@@ -50,4 +50,6 @@ export default function SubScreenHeader({ title, subtitle }) {
       </View>
     </View>
   );
-}
+});
+
+export default SubScreenHeader;

@@ -9,7 +9,6 @@ import {
   Alert,
   AppState,
   FlatList,
-  Image,
   Linking,
   Modal,
   Platform,
@@ -18,9 +17,9 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { ChevronRight, Phone, Star, UserPlus, Users } from 'lucide-react-native';
 import ContactRow from '../components/dialer/ContactRow';
@@ -29,14 +28,17 @@ import { useAppPreferences } from '../context/AppPreferencesContext';
 import {
   buildSortedContactList,
   fetchDeviceContacts,
+  getCachedDeviceContactsSnapshot,
   matchContactsForQuery,
+  subscribeContactsCache,
 } from '../utils/contactsHelper';
 import {
+  getCachedFavoriteState,
   loadFavoriteState,
   resolveFavoriteContacts,
   subscribeFavorites,
 } from '../utils/favoritesStorage';
-import { subscribeAvatarLibrary } from '../utils/avatarLibraryStorage';
+import { safePush } from '../utils/navigation';
 import { DEFAULT_DIALER_SOUND_ID } from '../constants/dialerSounds';
 import { createKeypadSoundController } from '../utils/keypadAudio';
 import {
@@ -61,17 +63,15 @@ export default function DialerScreen() {
   const isDark = theme.isDark;
   const isCompactHeight = windowHeight < 760;
 
+  const initialSnapshot = getCachedDeviceContactsSnapshot();
   const [phoneNumber, setPhoneNumber] = useState('');
   const [filterQuery, setFilterQuery] = useState('');
-  const [contacts, setContacts] = useState([]);
+  const [contacts, setContacts] = useState(initialSnapshot.contacts);
   const [contactsPermission, setContactsPermission] = useState({
-    status: 'undetermined',
-    canAskAgain: true,
+    status: initialSnapshot.status,
+    canAskAgain: initialSnapshot.canAskAgain,
   });
-  const [favoriteState, setFavoriteState] = useState({
-    ids: [],
-    unstarredIds: [],
-  });
+  const [favoriteState, setFavoriteState] = useState(getCachedFavoriteState);
   const [multiNumberContact, setMultiNumberContact] = useState(null);
   const [simChooserNumber, setSimChooserNumber] = useState(null);
   const [simState, setSimState] = useState({
@@ -138,10 +138,10 @@ export default function DialerScreen() {
   }, [phoneNumber]);
 
   const loadContactsAndFavorites = useCallback(
-    async (requestIfNeeded = false) => {
+    async (requestIfNeeded = false, forceRefresh = false) => {
       try {
         const [contactResult, favState] = await Promise.all([
-          fetchDeviceContacts(requestIfNeeded),
+          fetchDeviceContacts(requestIfNeeded, { forceRefresh }),
           loadFavoriteState(),
         ]);
         setContactsPermission({
@@ -174,35 +174,64 @@ export default function DialerScreen() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     refreshSimState();
-    loadContactsAndFavorites(false);
 
     const unsubscribeFavorites = subscribeFavorites((nextState) => {
-      setFavoriteState(nextState);
+      if (active) setFavoriteState(nextState);
     });
 
-    const unsubscribeAvatarLibrary = subscribeAvatarLibrary(() => {
-      loadContactsAndFavorites(false);
+    const unsubscribeContacts = subscribeContactsCache((snapshot) => {
+      if (!active) return;
+      setContactsPermission({
+        status: snapshot.status,
+        canAskAgain: snapshot.canAskAgain,
+      });
+      setContacts(snapshot.contacts);
     });
 
     const appSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         refreshSimState();
-        loadContactsAndFavorites(false);
+        loadContactsAndFavorites(false, true);
       }
     });
 
     return () => {
+      active = false;
       unsubscribeFavorites();
-      unsubscribeAvatarLibrary();
+      unsubscribeContacts();
       appSub.remove();
     };
   }, [refreshSimState, loadContactsAndFavorites]);
 
   useFocusEffect(
     useCallback(() => {
-      loadContactsAndFavorites(false);
-    }, [loadContactsAndFavorites])
+      let active = true;
+      Promise.all([fetchDeviceContacts(false), loadFavoriteState()])
+        .then(([contactResult, favState]) => {
+          if (!active) return;
+          setContactsPermission({
+            status: contactResult.status,
+            canAskAgain: contactResult.canAskAgain,
+          });
+          setContacts((prev) =>
+            prev === contactResult.contacts ? prev : contactResult.contacts
+          );
+          setFavoriteState((prev) => (prev === favState ? prev : favState));
+        })
+        .catch(() => {
+          if (active) {
+            setContactsPermission((prev) => ({
+              status: 'denied',
+              canAskAgain: prev.canAskAgain,
+            }));
+          }
+        });
+      return () => {
+        active = false;
+      };
+    }, [])
   );
 
   const favoriteContacts = useMemo(
@@ -386,10 +415,17 @@ export default function DialerScreen() {
             {avatarSource ? (
               <Image
                 source={avatarSource}
-                className={`h-9 w-9 overflow-hidden rounded-full border bg-green-100 ${
-                  isDark ? 'border-[#3E4250]' : 'border-slate-200'
-                }`}
-                resizeMode="cover"
+                recyclingKey={String(item.id)}
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: isDark ? '#3E4250' : '#E2E8F0',
+                  backgroundColor: '#DCFCE7',
+                }}
               />
             ) : (
               <View
@@ -477,8 +513,6 @@ export default function DialerScreen() {
       edges={['top', 'bottom']}
       className={`flex-1 ${isDark ? 'bg-[#17181D]' : 'bg-white'}`}
     >
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-
       {/* 1. FAVOURITES — HORIZONTAL CARDS AT TOP */}
       {hasFavorites ? (
         <View
@@ -548,7 +582,7 @@ export default function DialerScreen() {
                 </Text>
                 <Pressable
                   onPress={() =>
-                    router.push({
+                    safePush({
                       pathname: '/add-contact',
                       params: { number: phoneNumber },
                     })

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Constants from 'expo-constants';
-import { router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Activity,
@@ -29,6 +29,7 @@ import SidebarHeader from './SidebarHeader';
 import SidebarMenuItem from './SidebarMenuItem';
 import SidebarFooter from './SidebarFooter';
 import { useAppPreferences } from '../../context/AppPreferencesContext';
+import { safeNavigate, safePush } from '../../utils/navigation';
 
 function CustomizeCallIcon({ size, color, isDark }) {
   return (
@@ -48,7 +49,7 @@ function CustomizeCallIcon({ size, color, isDark }) {
 /**
  * Feature-rich left-to-right slide-in navigation drawer for ZYRO styled with NativeWind.
  */
-export default function AppSidebar({ visible, onClose }) {
+export default React.memo(function AppSidebar({ visible, onClose }) {
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const sidebarWidth = Math.min(320, Math.round(screenWidth * 0.78));
@@ -61,9 +62,11 @@ export default function AppSidebar({ visible, onClose }) {
   const translateX = useRef(new Animated.Value(-sidebarWidth)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const activeAnimRef = useRef(null);
+  const skipCloseAnimRef = useRef(false);
 
   useEffect(() => {
     if (visible) {
+      skipCloseAnimRef.current = false;
       setModalVisible(true);
       activeAnimRef.current?.stop();
       translateX.setValue(-sidebarWidth);
@@ -72,29 +75,35 @@ export default function AppSidebar({ visible, onClose }) {
       activeAnimRef.current = Animated.parallel([
         Animated.timing(translateX, {
           toValue: 0,
-          duration: 240,
+          duration: 210,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(backdropOpacity, {
           toValue: 1,
-          duration: 240,
+          duration: 210,
           useNativeDriver: true,
         }),
       ]);
       activeAnimRef.current.start();
     } else if (modalVisible) {
       activeAnimRef.current?.stop();
+      if (skipCloseAnimRef.current) {
+        skipCloseAnimRef.current = false;
+        setModalVisible(false);
+        return;
+      }
+
       activeAnimRef.current = Animated.parallel([
         Animated.timing(translateX, {
           toValue: -sidebarWidth,
-          duration: 200,
+          duration: 180,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(backdropOpacity, {
           toValue: 0,
-          duration: 200,
+          duration: 180,
           useNativeDriver: true,
         }),
       ]);
@@ -106,19 +115,35 @@ export default function AppSidebar({ visible, onClose }) {
     }
   }, [visible, modalVisible, sidebarWidth, translateX, backdropOpacity]);
 
-  const navigateAndClose = (route, options = {}) => {
-    const isCurrent = options.matchPaths?.includes(pathname);
-    onClose?.();
-    if (isCurrent) return;
+  const navigateAndClose = useCallback(
+    (route, options = {}) => {
+      const isCurrent = options.matchPaths?.includes(pathname);
+      if (isCurrent) {
+        onClose?.();
+        return;
+      }
 
-    if (options.useNavigate) {
-      router.navigate(route);
-    } else {
-      router.push(route);
-    }
-  };
+      // Immediately close the Modal overlay so its fade-out never stalls the Stack push transition.
+      skipCloseAnimRef.current = true;
+      activeAnimRef.current?.stop();
+      setModalVisible(false);
+      onClose?.();
 
-  const handleTellAFriend = async () => {
+      requestAnimationFrame(() => {
+        if (options.useNavigate) {
+          safeNavigate(route);
+        } else {
+          safePush(route);
+        }
+      });
+    },
+    [pathname, onClose]
+  );
+
+  const handleTellAFriend = useCallback(async () => {
+    skipCloseAnimRef.current = true;
+    activeAnimRef.current?.stop();
+    setModalVisible(false);
     onClose?.();
     const downloadUrl = Constants.expoConfig?.extra?.downloadUrl;
     const message = downloadUrl
@@ -133,102 +158,108 @@ export default function AppSidebar({ visible, onClose }) {
     } catch {
       // User dismissed share sheet
     }
-  };
+  }, [onClose]);
 
-  const mainMenuItems = [
-    {
-      key: 'customize-call',
-      label: 'Customize Call Screen',
-      route: '/customize-call',
-      matchPaths: ['/customize-call'],
-      renderIcon: ({ size, color }) => (
-        <CustomizeCallIcon size={size} color={color} isDark={isDark} />
-      ),
-    },
-    {
-      key: 'personalization',
-      label: 'Personalize ZYRO',
-      route: '/personalization',
-      matchPaths: ['/personalization'],
-      renderIcon: ({ size, color }) => <Palette size={size} color={color} />,
-    },
-    {
-      key: 'call-status',
-      label: 'Call Status',
-      route: '/call-status',
-      matchPaths: ['/call-status'],
-      renderIcon: ({ size, color }) => <Activity size={size} color={color} />,
-    },
-    {
-      key: 'notes',
-      label: 'Notes',
-      route: '/(tabs)/notes',
-      matchPaths: ['/notes'],
-      useNavigate: true,
-      renderIcon: ({ size, color }) => (
-        <NotepadText size={size} color={color} />
-      ),
-    },
-    {
-      key: 'manage-calls',
-      label: 'Manage Calls',
-      route: '/manage-calls',
-      matchPaths: ['/manage-calls'],
-      renderIcon: ({ size, color }) => (
-        <PhoneCall size={size} color={color} />
-      ),
-    },
-    {
-      key: 'after-call',
-      label: 'After Call Options',
-      route: '/after-call',
-      matchPaths: ['/after-call'],
-      renderIcon: ({ size, color }) => (
-        <PhoneOutgoing size={size} color={color} />
-      ),
-    },
-    {
-      key: 'settings',
-      label: 'Settings',
-      route: '/settings',
-      matchPaths: ['/settings'],
-      renderIcon: ({ size, color }) => <Settings size={size} color={color} />,
-    },
-  ];
+  const mainMenuItems = useMemo(
+    () => [
+      {
+        key: 'customize-call',
+        label: 'Customize Call Screen',
+        route: '/customize-call',
+        matchPaths: ['/customize-call'],
+        renderIcon: ({ size, color }) => (
+          <CustomizeCallIcon size={size} color={color} isDark={isDark} />
+        ),
+      },
+      {
+        key: 'personalization',
+        label: 'Personalize ZYRO',
+        route: '/personalization',
+        matchPaths: ['/personalization'],
+        renderIcon: ({ size, color }) => <Palette size={size} color={color} />,
+      },
+      {
+        key: 'call-status',
+        label: 'Call Status',
+        route: '/call-status',
+        matchPaths: ['/call-status'],
+        renderIcon: ({ size, color }) => <Activity size={size} color={color} />,
+      },
+      {
+        key: 'notes',
+        label: 'Notes',
+        route: '/(tabs)/notes',
+        matchPaths: ['/notes'],
+        useNavigate: true,
+        renderIcon: ({ size, color }) => (
+          <NotepadText size={size} color={color} />
+        ),
+      },
+      {
+        key: 'manage-calls',
+        label: 'Manage Calls',
+        route: '/manage-calls',
+        matchPaths: ['/manage-calls'],
+        renderIcon: ({ size, color }) => (
+          <PhoneCall size={size} color={color} />
+        ),
+      },
+      {
+        key: 'after-call',
+        label: 'After Call Options',
+        route: '/after-call',
+        matchPaths: ['/after-call'],
+        renderIcon: ({ size, color }) => (
+          <PhoneOutgoing size={size} color={color} />
+        ),
+      },
+      {
+        key: 'settings',
+        label: 'Settings',
+        route: '/settings',
+        matchPaths: ['/settings'],
+        renderIcon: ({ size, color }) => <Settings size={size} color={color} />,
+      },
+    ],
+    [isDark]
+  );
 
-  const supportMenuItems = [
-    {
-      key: 'support',
-      label: 'Contact Support',
-      route: '/support',
-      matchPaths: ['/support'],
-      renderIcon: ({ size, color }) => (
-        <CircleQuestionMark size={size} color={color} />
-      ),
-    },
-    {
-      key: 'share',
-      label: 'Tell a Friend About ZYRO',
-      onPress: handleTellAFriend,
-      renderIcon: ({ size, color }) => <Share2 size={size} color={color} />,
-    },
-    {
-      key: 'feedback',
-      label: 'Give Us Feedback!',
-      route: '/feedback',
-      matchPaths: ['/feedback'],
-      renderIcon: ({ size, color }) => <Heart size={size} color={color} />,
-    },
-    {
-      key: 'privacy-policy',
-      label: 'Privacy Policy',
-      route: '/privacy-policy',
-      matchPaths: ['/privacy-policy'],
-      renderIcon: ({ size, color }) => (
-        <ShieldCheck size={size} color={color} />
-      ),
-    },
-  ];
+  const supportMenuItems = useMemo(
+    () => [
+      {
+        key: 'support',
+        label: 'Contact Support',
+        route: '/support',
+        matchPaths: ['/support'],
+        renderIcon: ({ size, color }) => (
+          <CircleQuestionMark size={size} color={color} />
+        ),
+      },
+      {
+        key: 'share',
+        label: 'Tell a Friend About ZYRO',
+        onPress: handleTellAFriend,
+        renderIcon: ({ size, color }) => <Share2 size={size} color={color} />,
+      },
+      {
+        key: 'feedback',
+        label: 'Give Us Feedback!',
+        route: '/feedback',
+        matchPaths: ['/feedback'],
+        renderIcon: ({ size, color }) => <Heart size={size} color={color} />,
+      },
+      {
+        key: 'privacy-policy',
+        label: 'Privacy Policy',
+        route: '/privacy-policy',
+        matchPaths: ['/privacy-policy'],
+        renderIcon: ({ size, color }) => (
+          <ShieldCheck size={size} color={color} />
+        ),
+      },
+    ],
+    [handleTellAFriend]
+  );
 
   if (!modalVisible && !visible) {
     return null;
@@ -345,4 +376,4 @@ export default function AppSidebar({ visible, onClose }) {
       </View>
     </Modal>
   );
-}
+});

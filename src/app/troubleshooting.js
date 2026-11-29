@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
 import { ChevronRight, OctagonExclamationPoint } from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
 import { useAppPreferences } from '../context/AppPreferencesContext';
+import { safePush } from '../utils/navigation';
 
 const TOPICS = [
   {
@@ -118,7 +118,7 @@ export default function TroubleshootingScreen() {
         })}
 
         <Pressable
-          onPress={() => router.push('/feedback')}
+          onPress={() => safePush('/feedback')}
           style={{
             backgroundColor: theme.surface,
             borderColor: theme.divider,

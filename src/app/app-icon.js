@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Image,
   Platform,
   Pressable,
   Text,
@@ -11,6 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Image } from 'expo-image';
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -103,8 +103,10 @@ const IconGridCard = React.memo(function IconGridCard({
         >
           <Image
             source={shapeAsset.source}
+            recyclingKey={item.id}
+            cachePolicy="memory-disk"
+            contentFit="contain"
             style={{ width: imgSize, height: imgSize }}
-            resizeMode="contain"
           />
         </View>
 
@@ -153,13 +155,17 @@ export default function AppIconScreen() {
   }, [loaded, savedIconId]);
 
   useEffect(() => {
+    let active = true;
     getActiveLauncherIconAsync()
       .then((res) => {
-        if (res?.supported) {
+        if (active && res?.supported) {
           setNativeSupported(true);
         }
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const numColumns = width < 340 ? 2 : 3;
@@ -240,112 +246,137 @@ export default function AppIconScreen() {
     [draftIconId, cardWidth, numColumns, theme, handleSelectCard]
   );
 
-  const renderHeader = () => (
-    <View style={{ marginBottom: 14 }}>
-      {/* Compact Selected App Icon Preview */}
-      <View
-        style={{
-          backgroundColor: theme.surface,
-          borderColor: theme.divider,
-          borderRadius: 20,
-          borderWidth: 1,
-          padding: 14,
-          alignItems: 'center',
-        }}
-      >
+  const headerElement = useMemo(
+    () => (
+      <View style={{ marginBottom: 14 }}>
+        {/* Compact Selected App Icon Preview */}
         <View
           style={{
-            width: 74,
-            height: 74,
-            borderRadius: activePreviewShape.shape === 'circle' ? 37 : 20,
-            backgroundColor: activePreviewIcon.bgColor,
-            borderWidth: 2,
-            borderColor: theme.accent,
-            alignItems: 'center',
-            justifyContent: 'center',
-            overflow: 'hidden',
-          }}
-        >
-          <Image
-            source={activePreviewShape.source}
-            style={{ width: activePreviewImgSize, height: activePreviewImgSize }}
-            resizeMode="contain"
-          />
-        </View>
-
-        <Text
-          style={{
-            color: theme.textPrimary,
-            marginTop: 8,
-            fontSize: 16,
-            fontWeight: '700',
-          }}
-        >
-          {activePreviewIcon.label}
-        </Text>
-
-        <Text
-          style={{
-            color: theme.accent,
-            marginTop: 2,
-            fontSize: 12,
-            fontWeight: '600',
-          }}
-        >
-          {hasUnsavedChanges
-            ? 'Selected ZYRO Icon (Unsaved)'
-            : 'Selected ZYRO Icon'}
-        </Text>
-
-        <View
-          style={{
-            backgroundColor: theme.accentSoft,
-            borderColor: theme.accentBorder,
+            backgroundColor: theme.surface,
+            borderColor: theme.divider,
+            borderRadius: 20,
             borderWidth: 1,
-            borderRadius: 14,
-            marginTop: 10,
-            width: '100%',
-            flexDirection: 'row',
-            alignItems: 'flex-start',
-            gap: 8,
-            paddingHorizontal: 12,
-            paddingVertical: 9,
+            padding: 14,
+            alignItems: 'center',
           }}
         >
-          <View style={{ marginTop: 1 }}>
-            <Info size={15} color={theme.accent} />
-          </View>
-          <Text
+          <View
             style={{
-              color: theme.textSecondary,
-              flex: 1,
-              fontSize: 11.5,
-              lineHeight: 16,
+              width: 74,
+              height: 74,
+              borderRadius: activePreviewShape.shape === 'circle' ? 37 : 20,
+              backgroundColor: activePreviewIcon.bgColor,
+              borderWidth: 2,
+              borderColor: theme.accent,
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
             }}
           >
-            {statusMessage ||
-              (nativeSupported
-                ? 'Choose an icon below and tap Save Changes to update ZYRO previews and your Android home-screen icon.'
-                : 'Running in Expo Go: choosing an icon updates the preview, and Save Changes saves your in-app icon. Changing the Android home-screen icon uses the native ZYRO APK build.')}
-          </Text>
-        </View>
-      </View>
+            <Image
+              source={activePreviewShape.source}
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              style={{
+                width: activePreviewImgSize,
+                height: activePreviewImgSize,
+              }}
+            />
+          </View>
 
-      <Text
-        style={{
-          color: theme.textSecondary,
-          marginTop: 16,
-          paddingHorizontal: 2,
-          fontSize: 12,
-          fontWeight: '700',
-          letterSpacing: 0.7,
-          textTransform: 'uppercase',
-        }}
-      >
-        All 7 ZYRO Icons
-      </Text>
-    </View>
+          <Text
+            style={{
+              color: theme.textPrimary,
+              marginTop: 8,
+              fontSize: 16,
+              fontWeight: '700',
+            }}
+          >
+            {activePreviewIcon.label}
+          </Text>
+
+          <Text
+            style={{
+              color: theme.accent,
+              marginTop: 2,
+              fontSize: 12,
+              fontWeight: '600',
+            }}
+          >
+            {hasUnsavedChanges
+              ? 'Selected ZYRO Icon (Unsaved)'
+              : 'Selected ZYRO Icon'}
+          </Text>
+
+          <View
+            style={{
+              backgroundColor: theme.accentSoft,
+              borderColor: theme.accentBorder,
+              borderWidth: 1,
+              borderRadius: 14,
+              marginTop: 10,
+              width: '100%',
+              flexDirection: 'row',
+              alignItems: 'flex-start',
+              gap: 8,
+              paddingHorizontal: 12,
+              paddingVertical: 9,
+            }}
+          >
+            <View style={{ marginTop: 1 }}>
+              <Info size={15} color={theme.accent} />
+            </View>
+            <Text
+              style={{
+                color: theme.textSecondary,
+                flex: 1,
+                fontSize: 11.5,
+                lineHeight: 16,
+              }}
+            >
+              {statusMessage ||
+                (nativeSupported
+                  ? 'Choose an icon below and tap Save Changes to update ZYRO previews and your Android home-screen icon.'
+                  : 'Running in Expo Go: choosing an icon updates the preview, and Save Changes saves your in-app icon. Changing the Android home-screen icon uses the native ZYRO APK build.')}
+            </Text>
+          </View>
+        </View>
+
+        <Text
+          style={{
+            color: theme.textSecondary,
+            marginTop: 16,
+            paddingHorizontal: 2,
+            fontSize: 12,
+            fontWeight: '700',
+            letterSpacing: 0.7,
+            textTransform: 'uppercase',
+          }}
+        >
+          All 7 ZYRO Icons
+        </Text>
+      </View>
+    ),
+    [
+      theme.surface,
+      theme.divider,
+      theme.accent,
+      theme.textPrimary,
+      theme.accentSoft,
+      theme.accentBorder,
+      theme.textSecondary,
+      activePreviewShape.shape,
+      activePreviewShape.source,
+      activePreviewIcon.bgColor,
+      activePreviewIcon.label,
+      activePreviewImgSize,
+      hasUnsavedChanges,
+      statusMessage,
+      nativeSupported,
+    ]
   );
+
+  const keyExtractor = useCallback((item) => item.id, []);
 
   return (
     <SafeAreaView
@@ -360,10 +391,10 @@ export default function AppIconScreen() {
       <FlatList
         key={`icon-grid-${numColumns}`}
         data={APP_ICON_VARIANTS}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         numColumns={numColumns}
         renderItem={renderGridItem}
-        ListHeaderComponent={renderHeader}
+        ListHeaderComponent={headerElement}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingHorizontal: HORIZONTAL_PADDING,

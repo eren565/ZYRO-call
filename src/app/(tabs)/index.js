@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   SectionList,
@@ -9,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import AppHeader from '../../components/header/AppHeader';
 import CallLogRow from '../../components/calls/CallLogRow';
 import {
@@ -18,99 +19,14 @@ import {
   RECENT_ROW_METRICS,
 } from '../../constants/layout';
 import { useAppPreferences } from '../../context/AppPreferencesContext';
-import { subscribeAvatarLibrary } from '../../utils/avatarLibraryStorage';
-import { fetchDeviceContacts, normalizePhone } from '../../utils/contactsHelper';
-
-const SAMPLE_CALLS = [
-  {
-    id: '1',
-    name: 'Aarav Sharma',
-    number: '+91 98765 43210',
-    type: 'incoming',
-    dateGroup: 'Today',
-    time: '10:42 AM',
-    duration: '4m 18s',
-    sim: 1,
-    isHd: true,
-  },
-  {
-    id: '2',
-    name: 'Priya Nair',
-    number: '+91 98111 22334',
-    type: 'missed',
-    dateGroup: 'Today',
-    time: '9:15 AM',
-    duration: '',
-    sim: 1,
-    isHd: false,
-  },
-  {
-    id: '3',
-    name: 'Kabir Mehta',
-    number: '+91 98220 44556',
-    type: 'outgoing',
-    dateGroup: 'Today',
-    time: '8:05 AM',
-    duration: '1m 42s',
-    sim: 2,
-    isHd: true,
-  },
-  {
-    id: '4',
-    name: 'Rohan Verma',
-    number: '+91 97654 11223',
-    type: 'outgoing',
-    dateGroup: 'Yesterday',
-    time: '7:30 PM',
-    duration: '12m 05s',
-    sim: 1,
-    isHd: true,
-  },
-  {
-    id: '5',
-    name: 'Meera Kapoor',
-    number: '+91 99887 66554',
-    type: 'incoming',
-    dateGroup: 'Yesterday',
-    time: '3:18 PM',
-    duration: '2m 50s',
-    sim: 2,
-    isHd: false,
-  },
-  {
-    id: '6',
-    name: 'Ananya Joshi',
-    number: '+91 98450 77889',
-    type: 'missed',
-    dateGroup: 'Yesterday',
-    time: '11:12 AM',
-    duration: '',
-    sim: 1,
-    isHd: false,
-  },
-  {
-    id: '7',
-    name: 'Vikram Patel',
-    number: '+91 98980 12345',
-    type: 'incoming',
-    dateGroup: '26 Nov 2026',
-    time: '6:40 PM',
-    duration: '6m 12s',
-    sim: 1,
-    isHd: true,
-  },
-  {
-    id: '8',
-    name: 'Sneha Kulkarni',
-    number: '+91 97300 99881',
-    type: 'outgoing',
-    dateGroup: '26 Nov 2026',
-    time: '1:25 PM',
-    duration: '3m 04s',
-    sim: 2,
-    isHd: false,
-  },
-];
+import {
+  fetchDeviceContacts,
+  getCachedDeviceContactsSnapshot,
+  normalizePhone,
+  subscribeContactsCache,
+} from '../../utils/contactsHelper';
+import { DEMO_RECENT_CALLS } from '../../utils/callHistoryHelper';
+import { safePush } from '../../utils/navigation';
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -120,6 +36,10 @@ const FILTERS = [
   { id: 'cancelled', label: 'Cancelled' },
 ];
 
+const CallItemSeparator = () => (
+  <View style={{ height: RECENT_ROW_METRICS.cardGap }} />
+);
+
 /**
  * Default ZYRO home tab showing date-grouped compact recent call history.
  */
@@ -127,35 +47,40 @@ export default function RecentCallsScreen() {
   const { theme } = useAppPreferences();
   const [filter, setFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [contactsList, setContactsList] = useState([]);
+  const [contactsList, setContactsList] = useState(
+    () => getCachedDeviceContactsSnapshot().contacts
+  );
   const [activeOpenId, setActiveOpenId] = useState(null);
 
-  const refreshContacts = useCallback(async () => {
-    try {
-      const res = await fetchDeviceContacts(false);
-      setContactsList(Array.isArray(res?.contacts) ? res.contacts : []);
-    } catch {
-      // Non-fatal: falls back to initials if contacts are unavailable
-    }
-  }, []);
-
   useEffect(() => {
-    refreshContacts();
-    const unsubAvatars = subscribeAvatarLibrary(() => {
-      refreshContacts();
+    const unsubContacts = subscribeContactsCache((snapshot) => {
+      if (Array.isArray(snapshot?.contacts)) {
+        setContactsList(snapshot.contacts);
+      }
     });
     return () => {
-      unsubAvatars();
+      unsubContacts();
     };
-  }, [refreshContacts]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      refreshContacts();
+      let active = true;
+      fetchDeviceContacts(false)
+        .then((res) => {
+          if (!active) return;
+          const next = Array.isArray(res?.contacts) ? res.contacts : [];
+          setContactsList((prev) => (prev === next ? prev : next));
+        })
+        .catch(() => {
+          // Non-fatal: falls back to initials if contacts are unavailable
+        });
+
       return () => {
+        active = false;
         setActiveOpenId(null);
       };
-    }, [refreshContacts])
+    }, [])
   );
 
   const contactLookup = useMemo(() => {
@@ -179,7 +104,7 @@ export default function RecentCallsScreen() {
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const groups = new Map();
 
-    for (const call of SAMPLE_CALLS) {
+    for (const call of DEMO_RECENT_CALLS) {
       if (filter !== 'all' && call.type !== filter) continue;
       if (
         normalizedQuery &&
@@ -218,7 +143,7 @@ export default function RecentCallsScreen() {
 
   const handleOpenDialer = useCallback((call) => {
     if (!call) return;
-    router.push({
+    safePush({
       pathname: '/dialer',
       params: {
         number: call.number,
@@ -269,6 +194,60 @@ export default function RecentCallsScreen() {
     });
   }, []);
 
+  const handleSearchChange = useCallback((q) => {
+    setActiveOpenId(null);
+    setSearchQuery(q);
+  }, []);
+
+  const keyExtractor = useCallback((item) => item.id, []);
+
+  const renderSectionHeader = useCallback(
+    ({ section: { title } }) => (
+      <View className="px-1.5 pb-1 pt-2">
+        <Text
+          style={{ color: theme.textSecondary }}
+          className="text-[12.5px] font-semibold"
+        >
+          {title}
+        </Text>
+      </View>
+    ),
+    [theme.textSecondary]
+  );
+
+  const renderCallItem = useCallback(
+    ({ item }) => (
+      <CallLogRow
+        call={item}
+        isCardOpen={activeOpenId === item.id}
+        onSwipeBegin={handleSwipeBegin}
+        onOpenChange={handleOpenChange}
+        onPressCall={handleOpenDialer}
+        onPressMessage={handleOpenMessage}
+        onPressRow={handleRowPress}
+      />
+    ),
+    [
+      activeOpenId,
+      handleSwipeBegin,
+      handleOpenChange,
+      handleOpenDialer,
+      handleOpenMessage,
+      handleRowPress,
+    ]
+  );
+
+  const renderEmptyComponent = useCallback(
+    () => (
+      <View className="items-center py-12">
+        <Text style={{ color: theme.textSecondary }} className="text-[14px]">
+          No matching calls found.
+        </Text>
+      </View>
+    ),
+    [theme.textSecondary]
+  );
+
   const scrollBottomSpace =
     FAB_METRICS.size + FAB_METRICS.marginBottomAboveTabs + 24;
 
@@ -280,10 +259,7 @@ export default function RecentCallsScreen() {
     >
       <AppHeader
         searchQuery={searchQuery}
-        onSearchChange={(q) => {
-          setActiveOpenId(null);
-          setSearchQuery(q);
-        }}
+        onSearchChange={handleSearchChange}
       />
 
       <View className="flex-row items-center justify-between gap-2 px-4 pb-1.5 pt-2.5">
@@ -328,9 +304,13 @@ export default function RecentCallsScreen() {
 
       <SectionList
         sections={sections}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         stickySectionHeadersEnabled={false}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
         onScrollBeginDrag={() => {
           if (activeOpenId !== null) setActiveOpenId(null);
         }}
@@ -339,40 +319,10 @@ export default function RecentCallsScreen() {
           paddingTop: 4,
           paddingBottom: scrollBottomSpace,
         }}
-        ItemSeparatorComponent={() => (
-          <View style={{ height: RECENT_ROW_METRICS.cardGap }} />
-        )}
-        renderSectionHeader={({ section: { title } }) => (
-          <View className="px-1.5 pb-1 pt-2">
-            <Text
-              style={{ color: theme.textSecondary }}
-              className="text-[12.5px] font-semibold"
-            >
-              {title}
-            </Text>
-          </View>
-        )}
-        renderItem={({ item }) => (
-          <CallLogRow
-            call={item}
-            isCardOpen={activeOpenId === item.id}
-            onSwipeBegin={handleSwipeBegin}
-            onOpenChange={handleOpenChange}
-            onPressCall={handleOpenDialer}
-            onPressMessage={handleOpenMessage}
-            onPressRow={handleRowPress}
-          />
-        )}
-        ListEmptyComponent={() => (
-          <View className="items-center py-12">
-            <Text
-              style={{ color: theme.textSecondary }}
-              className="text-[14px]"
-            >
-              No matching calls found.
-            </Text>
-          </View>
-        )}
+        ItemSeparatorComponent={CallItemSeparator}
+        renderSectionHeader={renderSectionHeader}
+        renderItem={renderCallItem}
+        ListEmptyComponent={renderEmptyComponent}
       />
     </SafeAreaView>
   );

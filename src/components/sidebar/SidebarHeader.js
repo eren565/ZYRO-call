@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import Constants from 'expo-constants';
 import { X } from 'lucide-react-native';
 import {
@@ -12,7 +13,7 @@ import { useAppPreferences } from '../../context/AppPreferencesContext';
  * Clean ZYRO sidebar header showing active ZYRO app icon preview, app name,
  * tagline, dynamic version, and close button.
  */
-export default function SidebarHeader({ theme, onClose }) {
+const SidebarHeader = React.memo(function SidebarHeader({ theme, onClose }) {
   const { preferences } = useAppPreferences();
   const activeIcon = getAppIconById(preferences.selectedAppIcon);
   const shapeAsset = resolveIconShapeAsset(
@@ -39,8 +40,9 @@ export default function SidebarHeader({ theme, onClose }) {
           >
             <Image
               source={shapeAsset.source}
+              cachePolicy="memory-disk"
+              contentFit="contain"
               style={{ width: iconSize, height: iconSize }}
-              resizeMode="contain"
             />
           </View>
 
@@ -77,4 +79,6 @@ export default function SidebarHeader({ theme, onClose }) {
       </View>
     </View>
   );
-}
+});
+
+export default SidebarHeader;

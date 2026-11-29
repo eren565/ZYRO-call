@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Pressable, View } from 'react-native';
-import { Tabs, router } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Clock, FileText, Grip, Star, Users } from 'lucide-react-native';
 import { FAB_METRICS, TAB_BAR_METRICS } from '../../constants/layout';
 import { useAppPreferences } from '../../context/AppPreferencesContext';
+import { safePush } from '../../utils/navigation';
 
 /**
  * Main bottom tab navigation for ZYRO wired to active theme & accent colors.
@@ -15,36 +16,44 @@ export default function TabsLayout() {
   const bottomPadding = Math.max(insets.bottom, 10);
   const tabBarHeight = TAB_BAR_METRICS.baseHeight + bottomPadding - 8;
 
+  const screenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      animation: 'none',
+      freezeOnBlur: true,
+      sceneStyle: { backgroundColor: theme.background },
+      tabBarActiveTintColor: theme.accent,
+      tabBarInactiveTintColor: theme.textSecondary,
+      tabBarItemStyle: {
+        paddingVertical: 4,
+        justifyContent: 'center',
+        alignItems: 'center',
+      },
+      tabBarLabelStyle: {
+        fontSize: TAB_BAR_METRICS.labelFontSize,
+        fontWeight: '600',
+        marginTop: 4,
+      },
+      tabBarStyle: {
+        height: tabBarHeight,
+        paddingTop: 8,
+        paddingBottom: bottomPadding,
+        backgroundColor: theme.background,
+        borderTopWidth: 1,
+        borderTopColor: theme.divider,
+        elevation: 8,
+      },
+    }),
+    [theme.background, theme.accent, theme.textSecondary, theme.divider, tabBarHeight, bottomPadding]
+  );
+
+  const handleOpenDialer = useCallback(() => {
+    safePush('/dialer');
+  }, []);
+
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }} className="flex-1">
-      <Tabs
-        initialRouteName="index"
-        screenOptions={{
-          headerShown: false,
-          animation: 'fade',
-          tabBarActiveTintColor: theme.accent,
-          tabBarInactiveTintColor: theme.textSecondary,
-          tabBarItemStyle: {
-            paddingVertical: 4,
-            justifyContent: 'center',
-            alignItems: 'center',
-          },
-          tabBarLabelStyle: {
-            fontSize: TAB_BAR_METRICS.labelFontSize,
-            fontWeight: '600',
-            marginTop: 4,
-          },
-          tabBarStyle: {
-            height: tabBarHeight,
-            paddingTop: 8,
-            paddingBottom: bottomPadding,
-            backgroundColor: theme.background,
-            borderTopWidth: 1,
-            borderTopColor: theme.divider,
-            elevation: 8,
-          },
-        }}
-      >
+      <Tabs initialRouteName="index" screenOptions={screenOptions}>
         <Tabs.Screen
           name="index"
           options={{
@@ -84,7 +93,7 @@ export default function TabsLayout() {
       </Tabs>
 
       <Pressable
-        onPress={() => router.push('/dialer')}
+        onPress={handleOpenDialer}
         accessibilityRole="button"
         accessibilityLabel="Open Dialer"
         style={{

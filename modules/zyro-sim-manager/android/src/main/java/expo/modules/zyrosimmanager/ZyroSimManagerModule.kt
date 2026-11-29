@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.CallLog
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.telephony.SubscriptionInfo
@@ -175,6 +176,156 @@ class ZyroSimManagerModule : Module() {
         )
       }
     }
+
+    AsyncFunction("requestCallLogPermissionAsync") { promise: Promise ->
+      val permissionsManager = appContext.permissions
+        ?: return@AsyncFunction promise.reject("ERR_PERMISSIONS", "Permissions manager unavailable", null)
+
+      Permissions.askForPermissionsWithPermissionsManager(
+        permissionsManager,
+        promise,
+        Manifest.permission.READ_CALL_LOG
+      )
+    }
+
+    AsyncFunction("getCallLogsForNumbersAsync") { rawNumbers: List<String>, limit: Int ->
+      val hasCallLogPermission = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.READ_CALL_LOG
+      ) == PackageManager.PERMISSION_GRANTED
+
+      if (!hasCallLogPermission) {
+        return@AsyncFunction mapOf(
+          "supported" to true,
+          "permissionGranted" to false,
+          "calls" to emptyList<Map<String, Any?>>()
+        )
+      }
+
+      val targetKeys = rawNumbers
+        .mapNotNull { normalizeCompareKey(it) }
+        .toSet()
+
+      if (targetKeys.isEmpty()) {
+        return@AsyncFunction mapOf(
+          "supported" to true,
+          "permissionGranted" to true,
+          "calls" to emptyList<Map<String, Any?>>()
+        )
+      }
+
+      val maxResults = limit.coerceIn(1, 50)
+      val subSlotMap = buildSubscriptionSlotMap()
+      val results = mutableListOf<Map<String, Any?>>()
+
+      val projection = arrayOf(
+        CallLog.Calls._ID,
+        CallLog.Calls.NUMBER,
+        CallLog.Calls.TYPE,
+        CallLog.Calls.DATE,
+        CallLog.Calls.DURATION,
+        CallLog.Calls.PHONE_ACCOUNT_ID
+      )
+
+      try {
+        @SuppressLint("MissingPermission")
+        val cursor = context.contentResolver.query(
+          CallLog.Calls.CONTENT_URI,
+          projection,
+          null,
+          null,
+          "${CallLog.Calls.DATE} DESC"
+        )
+        cursor?.use { c ->
+          val idIdx = c.getColumnIndex(CallLog.Calls._ID)
+          val numIdx = c.getColumnIndex(CallLog.Calls.NUMBER)
+          val typeIdx = c.getColumnIndex(CallLog.Calls.TYPE)
+          val dateIdx = c.getColumnIndex(CallLog.Calls.DATE)
+          val durIdx = c.getColumnIndex(CallLog.Calls.DURATION)
+          val acctIdx = c.getColumnIndex(CallLog.Calls.PHONE_ACCOUNT_ID)
+
+          var scanned = 0
+          while (c.moveToNext() && results.size < maxResults && scanned < 600) {
+            scanned += 1
+            val num = if (numIdx >= 0) c.getString(numIdx) ?: "" else ""
+            val key = normalizeCompareKey(num) ?: continue
+            if (!targetKeys.contains(key)) continue
+
+            val rawType = if (typeIdx >= 0) c.getInt(typeIdx) else CallLog.Calls.INCOMING_TYPE
+            val typeStr = when (rawType) {
+              CallLog.Calls.OUTGOING_TYPE -> "outgoing"
+              CallLog.Calls.MISSED_TYPE -> "missed"
+              CallLog.Calls.REJECTED_TYPE -> "cancelled"
+              else -> "incoming"
+            }
+
+            val dateMs = if (dateIdx >= 0) c.getLong(dateIdx) else 0L
+            val durationSec = if (durIdx >= 0) c.getLong(durIdx) else 0L
+            val acctId = if (acctIdx >= 0) c.getString(acctIdx) ?: "" else ""
+            val simSlot = resolveSimSlot(acctId, subSlotMap)
+
+            results.add(
+              mapOf(
+                "id" to (if (idIdx >= 0) c.getString(idIdx) else "${dateMs}_${scanned}"),
+                "number" to num,
+                "type" to typeStr,
+                "timestamp" to dateMs,
+                "durationSeconds" to durationSec,
+                "sim" to simSlot
+              )
+            )
+          }
+        }
+      } catch (_: Exception) {
+        return@AsyncFunction mapOf(
+          "supported" to true,
+          "permissionGranted" to true,
+          "calls" to emptyList<Map<String, Any?>>()
+        )
+      }
+
+      return@AsyncFunction mapOf(
+        "supported" to true,
+        "permissionGranted" to true,
+        "calls" to results
+      )
+    }
+  }
+
+  private fun normalizeCompareKey(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    val digits = raw.filter { it.isDigit() }
+    if (digits.isEmpty()) return null
+    return if (digits.length > 10) digits.takeLast(10) else digits
+  }
+
+  @SuppressLint("MissingPermission")
+  private fun buildSubscriptionSlotMap(): Map<String, Int> {
+    val map = mutableMapOf<String, Int>()
+    val hasReadPhoneState = ContextCompat.checkSelfPermission(
+      context,
+      Manifest.permission.READ_PHONE_STATE
+    ) == PackageManager.PERMISSION_GRANTED
+    if (!hasReadPhoneState) return map
+
+    val subManager =
+      context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+        ?: return map
+    for (info in queryActiveSubscriptions(subManager)) {
+      val slot = if (info.simSlotIndex >= 0) info.simSlotIndex + 1 else 1
+      map[info.subscriptionId.toString()] = slot
+      info.iccId?.takeIf { it.isNotBlank() }?.let { map[it] = slot }
+    }
+    return map
+  }
+
+  private fun resolveSimSlot(accountId: String, subMap: Map<String, Int>): Int? {
+    if (accountId.isBlank()) return null
+    subMap[accountId]?.let { return it }
+    for ((k, slot) in subMap) {
+      if (accountId.contains(k)) return slot
+    }
+    return null
   }
 
   @SuppressLint("MissingPermission")

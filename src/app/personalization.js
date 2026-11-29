@@ -1,7 +1,8 @@
 import React, { useCallback, useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import {
   AppWindow,
   ChevronRight,
@@ -19,8 +20,29 @@ import {
 } from '../context/AppPreferencesContext';
 import {
   AVATAR_COLLECTIONS,
+  getCachedAvatarLibraryState,
   loadAvatarLibraryState,
 } from '../utils/avatarLibraryStorage';
+import { safePush } from '../utils/navigation';
+
+function formatAvatarBadge(state) {
+  if (!state) return '';
+  const activeCols = AVATAR_COLLECTIONS.filter(
+    (col) => state.collections?.[col.id]?.enabled
+  );
+  if (state.simpleStyleEnabled) {
+    return 'Simple';
+  }
+  if (state.autoAssignEnabled && activeCols.length > 0) {
+    const totalSelected = activeCols.reduce(
+      (sum, col) =>
+        sum + (state.collections?.[col.id]?.selectedAvatarIds?.length || 0),
+      0
+    );
+    return `${totalSelected} active`;
+  }
+  return '';
+}
 
 /**
  * Redesigned Personalize ZYRO hub featuring Theme & Colors and App Icon
@@ -28,30 +50,22 @@ import {
  */
 export default function PersonalizationScreen() {
   const { preferences, theme } = useAppPreferences();
-  const [avatarBadgeText, setAvatarBadgeText] = useState('');
+  const [avatarBadgeText, setAvatarBadgeText] = useState(() =>
+    formatAvatarBadge(getCachedAvatarLibraryState())
+  );
 
   useFocusEffect(
     useCallback(() => {
+      let active = true;
       loadAvatarLibraryState()
         .then((state) => {
-          const activeCols = AVATAR_COLLECTIONS.filter(
-            (col) => state.collections?.[col.id]?.enabled
-          );
-          if (state.simpleStyleEnabled) {
-            setAvatarBadgeText('Simple');
-          } else if (state.autoAssignEnabled && activeCols.length > 0) {
-            const totalSelected = activeCols.reduce(
-              (sum, col) =>
-                sum +
-                (state.collections?.[col.id]?.selectedAvatarIds?.length || 0),
-              0
-            );
-            setAvatarBadgeText(`${totalSelected} active`);
-          } else {
-            setAvatarBadgeText('');
-          }
+          if (!active) return;
+          setAvatarBadgeText(formatAvatarBadge(state));
         })
         .catch(() => {});
+      return () => {
+        active = false;
+      };
     }, [])
   );
 
@@ -82,7 +96,7 @@ export default function PersonalizationScreen() {
       >
         {/* 1. Theme & Colors */}
         <Pressable
-          onPress={() => router.push('/theme-colors')}
+          onPress={() => safePush('/theme-colors')}
           accessibilityRole="button"
           accessibilityLabel="Open Theme & Colors"
           style={({ pressed }) => ({
@@ -138,7 +152,7 @@ export default function PersonalizationScreen() {
 
         {/* 2. App Icon (Directly below Theme & Colors) */}
         <Pressable
-          onPress={() => router.push('/app-icon')}
+          onPress={() => safePush('/app-icon')}
           accessibilityRole="button"
           accessibilityLabel="Open App Icon"
           style={({ pressed }) => ({
@@ -169,12 +183,13 @@ export default function PersonalizationScreen() {
                 >
                   <Image
                     source={activeIconShape.source}
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
                     style={{
                       width: 14,
                       height: 14,
                       borderRadius: activeIconShape.shape === 'circle' ? 7 : 3,
                     }}
-                    resizeMode="contain"
                   />
                   <Text
                     style={{ color: theme.accent }}
@@ -204,7 +219,7 @@ export default function PersonalizationScreen() {
         />
 
         <Pressable
-          onPress={() => router.push('/avatar-library')}
+          onPress={() => safePush('/avatar-library')}
           accessibilityRole="button"
           accessibilityLabel="Open Avatar Library"
           style={({ pressed }) => ({

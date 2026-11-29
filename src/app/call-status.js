@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Linking,
   Platform,
@@ -20,18 +20,19 @@ export default function CallStatusScreen() {
   const { theme } = useAppPreferences();
   const [contactsPermission, setContactsPermission] = useState('checking...');
 
-  const refreshStatus = useCallback(async () => {
-    try {
-      const res = await Contacts.getPermissionsAsync();
-      setContactsPermission(res.status);
-    } catch {
-      setContactsPermission('unavailable');
-    }
-  }, []);
-
   useEffect(() => {
-    refreshStatus();
-  }, [refreshStatus]);
+    let active = true;
+    Contacts.getPermissionsAsync()
+      .then((res) => {
+        if (active) setContactsPermission(res.status);
+      })
+      .catch(() => {
+        if (active) setContactsPermission('unavailable');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <SafeAreaView
