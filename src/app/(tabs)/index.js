@@ -1,11 +1,25 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, SectionList, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  SectionList,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import AppHeader from '../../components/header/AppHeader';
 import CallLogRow from '../../components/calls/CallLogRow';
-import { FAB_METRICS, FILTER_METRICS } from '../../constants/layout';
+import {
+  FAB_METRICS,
+  FILTER_METRICS,
+  RECENT_ROW_METRICS,
+} from '../../constants/layout';
 import { useAppPreferences } from '../../context/AppPreferencesContext';
+import { subscribeAvatarLibrary } from '../../utils/avatarLibraryStorage';
+import { fetchDeviceContacts, normalizePhone } from '../../utils/contactsHelper';
 
 const SAMPLE_CALLS = [
   {
@@ -98,6 +112,14 @@ const SAMPLE_CALLS = [
   },
 ];
 
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'missed', label: 'Missed' },
+  { id: 'incoming', label: 'Incoming' },
+  { id: 'outgoing', label: 'Outgoing' },
+  { id: 'cancelled', label: 'Cancelled' },
+];
+
 /**
  * Default ZYRO home tab showing date-grouped compact recent call history.
  */
@@ -105,13 +127,60 @@ export default function RecentCallsScreen() {
   const { theme } = useAppPreferences();
   const [filter, setFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [contactsList, setContactsList] = useState([]);
+  const [activeOpenId, setActiveOpenId] = useState(null);
+
+  const refreshContacts = useCallback(async () => {
+    try {
+      const res = await fetchDeviceContacts(false);
+      setContactsList(Array.isArray(res?.contacts) ? res.contacts : []);
+    } catch {
+      // Non-fatal: falls back to initials if contacts are unavailable
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshContacts();
+    const unsubAvatars = subscribeAvatarLibrary(() => {
+      refreshContacts();
+    });
+    return () => {
+      unsubAvatars();
+    };
+  }, [refreshContacts]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshContacts();
+      return () => {
+        setActiveOpenId(null);
+      };
+    }, [refreshContacts])
+  );
+
+  const contactLookup = useMemo(() => {
+    const byId = new Map();
+    const byPhone = new Map();
+    for (const contact of contactsList) {
+      if (contact?.id) {
+        byId.set(contact.id, contact);
+      }
+      for (const p of contact?.phones || []) {
+        const key = p.localDigits || p.digits;
+        if (key && !byPhone.has(key)) {
+          byPhone.set(key, contact);
+        }
+      }
+    }
+    return { byId, byPhone };
+  }, [contactsList]);
 
   const sections = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const groups = new Map();
 
     for (const call of SAMPLE_CALLS) {
-      if (filter === 'missed' && call.type !== 'missed') continue;
+      if (filter !== 'all' && call.type !== filter) continue;
       if (
         normalizedQuery &&
         !call.name.toLowerCase().includes(normalizedQuery) &&
@@ -120,24 +189,85 @@ export default function RecentCallsScreen() {
         continue;
       }
 
+      const { digits, localDigits } = normalizePhone(call.number || '');
+      const matchedContact =
+        (call.contactId && contactLookup.byId.get(call.contactId)) ||
+        contactLookup.byPhone.get(localDigits || digits) ||
+        null;
+
+      const enrichedCall = {
+        ...call,
+        contactId: call.contactId || matchedContact?.id || '',
+        avatarUri: matchedContact?.imageUri || call.avatarUri || null,
+        avatarSource: matchedContact?.imageUri
+          ? null
+          : matchedContact?.assignedAvatarSource || call.avatarSource || null,
+      };
+
       if (!groups.has(call.dateGroup)) {
         groups.set(call.dateGroup, []);
       }
-      groups.get(call.dateGroup).push(call);
+      groups.get(call.dateGroup).push(enrichedCall);
     }
 
     return Array.from(groups.entries()).map(([title, data]) => ({
       title,
       data,
     }));
-  }, [filter, searchQuery]);
+  }, [filter, searchQuery, contactLookup]);
 
-  const handleOpenDialer = (call) => {
+  const handleOpenDialer = useCallback((call) => {
+    if (!call) return;
     router.push({
       pathname: '/dialer',
-      params: { number: call.number },
+      params: {
+        number: call.number,
+        contactId: call.contactId || '',
+      },
     });
-  };
+  }, []);
+
+  const handleOpenMessage = useCallback(async (call) => {
+    const clean = String(call?.number || '').replace(/[^\d+*#]/g, '');
+    if (!clean) {
+      Alert.alert('Cannot Message', 'No valid phone number is attached to this entry.');
+      return;
+    }
+
+    const smsUrl = `sms:${clean}`;
+    try {
+      await Linking.openURL(smsUrl);
+      return;
+    } catch {
+      try {
+        await Linking.openURL(`smsto:${clean}`);
+        return;
+      } catch {
+        Alert.alert(
+          'Messaging Unavailable',
+          `No SMS composer app is available to open a message draft for ${call?.name || clean} (${call?.number || clean}).`
+        );
+      }
+    }
+  }, []);
+
+  const handleRowPress = useCallback(
+    (call) => {
+      handleOpenDialer(call);
+    },
+    [handleOpenDialer]
+  );
+
+  const handleSwipeBegin = useCallback((callId) => {
+    setActiveOpenId(callId);
+  }, []);
+
+  const handleOpenChange = useCallback((callId, isOpen) => {
+    setActiveOpenId((prev) => {
+      if (isOpen) return callId;
+      return prev === callId ? null : prev;
+    });
+  }, []);
 
   const scrollBottomSpace =
     FAB_METRICS.size + FAB_METRICS.marginBottomAboveTabs + 24;
@@ -148,50 +278,52 @@ export default function RecentCallsScreen() {
       style={{ backgroundColor: theme.background }}
       className="flex-1"
     >
-      <AppHeader searchQuery={searchQuery} onSearchChange={setSearchQuery} />
+      <AppHeader
+        searchQuery={searchQuery}
+        onSearchChange={(q) => {
+          setActiveOpenId(null);
+          setSearchQuery(q);
+        }}
+      />
 
-      <View className="flex-row items-center gap-2 px-4 pb-1.5 pt-2.5">
-        <Pressable
-          onPress={() => setFilter('all')}
-          style={{
-            height: FILTER_METRICS.height,
-            paddingHorizontal: FILTER_METRICS.paddingHorizontal,
-            backgroundColor:
-              filter === 'all' ? theme.accent : theme.surfaceSecondary,
-          }}
-          className="items-center justify-center rounded-full"
+      <View className="flex-row items-center justify-between gap-2 px-4 pb-1.5 pt-2.5">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8 }}
+          className="flex-1"
         >
-          <Text
-            style={{
-              fontSize: FILTER_METRICS.fontSize,
-              color: filter === 'all' ? '#FFFFFF' : theme.textSecondary,
-            }}
-            className="font-semibold"
-          >
-            All
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setFilter('missed')}
-          style={{
-            height: FILTER_METRICS.height,
-            paddingHorizontal: FILTER_METRICS.paddingHorizontal,
-            backgroundColor:
-              filter === 'missed' ? theme.accent : theme.surfaceSecondary,
-          }}
-          className="items-center justify-center rounded-full"
-        >
-          <Text
-            style={{
-              fontSize: FILTER_METRICS.fontSize,
-              color: filter === 'missed' ? '#FFFFFF' : theme.textSecondary,
-            }}
-            className="font-semibold"
-          >
-            Missed
-          </Text>
-        </Pressable>
+          {FILTERS.map((f) => {
+            const active = filter === f.id;
+            return (
+              <Pressable
+                key={f.id}
+                onPress={() => {
+                  setActiveOpenId(null);
+                  setFilter(f.id);
+                }}
+                style={{
+                  height: FILTER_METRICS.height,
+                  paddingHorizontal: FILTER_METRICS.paddingHorizontal,
+                  backgroundColor: active
+                    ? theme.accent
+                    : theme.surfaceSecondary,
+                }}
+                className="items-center justify-center rounded-full"
+              >
+                <Text
+                  style={{
+                    fontSize: FILTER_METRICS.fontSize,
+                    color: active ? '#FFFFFF' : theme.textSecondary,
+                  }}
+                  className="font-semibold"
+                >
+                  {f.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <SectionList
@@ -199,13 +331,19 @@ export default function RecentCallsScreen() {
         keyExtractor={(item) => item.id}
         stickySectionHeadersEnabled={false}
         showsVerticalScrollIndicator={false}
+        onScrollBeginDrag={() => {
+          if (activeOpenId !== null) setActiveOpenId(null);
+        }}
         contentContainerStyle={{
-          paddingHorizontal: 10,
+          paddingHorizontal: RECENT_ROW_METRICS.listHorizontalMargin,
+          paddingTop: 4,
           paddingBottom: scrollBottomSpace,
         }}
-        ItemSeparatorComponent={() => <View className="h-2" />}
+        ItemSeparatorComponent={() => (
+          <View style={{ height: RECENT_ROW_METRICS.cardGap }} />
+        )}
         renderSectionHeader={({ section: { title } }) => (
-          <View className="px-2.5 pb-1 pt-2.5">
+          <View className="px-1.5 pb-1 pt-2">
             <Text
               style={{ color: theme.textSecondary }}
               className="text-[12.5px] font-semibold"
@@ -217,8 +355,12 @@ export default function RecentCallsScreen() {
         renderItem={({ item }) => (
           <CallLogRow
             call={item}
+            isCardOpen={activeOpenId === item.id}
+            onSwipeBegin={handleSwipeBegin}
+            onOpenChange={handleOpenChange}
             onPressCall={handleOpenDialer}
-            onPressRow={handleOpenDialer}
+            onPressMessage={handleOpenMessage}
+            onPressRow={handleRowPress}
           />
         )}
         ListEmptyComponent={() => (

@@ -20,6 +20,7 @@ import SubScreenHeader from '../components/common/SubScreenHeader';
 import {
   APP_ICON_VARIANTS,
   getAppIconById,
+  resolveIconShapeAsset,
 } from '../constants/appIcons';
 import { useAppPreferences } from '../context/AppPreferencesContext';
 import {
@@ -39,6 +40,9 @@ const IconGridCard = React.memo(function IconGridCard({
   theme,
   onSelect,
 }) {
+  const shapeAsset = resolveIconShapeAsset(item, item.shape);
+  const imgSize = Math.round(70 * (shapeAsset.visualScale || 1));
+
   return (
     <Pressable
       onPress={() => onSelect(item.id)}
@@ -88,7 +92,7 @@ const IconGridCard = React.memo(function IconGridCard({
           style={{
             width: 72,
             height: 72,
-            borderRadius: 18,
+            borderRadius: shapeAsset.shape === 'circle' ? 36 : 18,
             backgroundColor: item.bgColor,
             borderWidth: 1,
             borderColor: selected ? theme.accent : item.ringColor,
@@ -98,8 +102,8 @@ const IconGridCard = React.memo(function IconGridCard({
           }}
         >
           <Image
-            source={item.source}
-            style={{ width: 78, height: 78 }}
+            source={shapeAsset.source}
+            style={{ width: imgSize, height: imgSize }}
             resizeMode="contain"
           />
         </View>
@@ -165,6 +169,13 @@ export default function AppIconScreen() {
   }, [width, numColumns]);
 
   const activePreviewIcon = getAppIconById(draftIconId);
+  const activePreviewShape = resolveIconShapeAsset(
+    activePreviewIcon,
+    activePreviewIcon.shape
+  );
+  const activePreviewImgSize = Math.round(
+    66 * (activePreviewShape.visualScale || 1)
+  );
   const hasUnsavedChanges = draftIconId !== savedIconId;
 
   const showToast = (msg) => {
@@ -186,7 +197,10 @@ export default function AppIconScreen() {
     setSaving(true);
 
     try {
-      updatePreferences({ selectedAppIcon: targetVariant.id });
+      updatePreferences({
+        selectedAppIcon: targetVariant.id,
+        selectedIconShape: targetVariant.shape,
+      });
       const nativeResult = await setLauncherIconAsync(targetVariant.id);
 
       let msg = `${targetVariant.label} saved.`;
@@ -243,7 +257,7 @@ export default function AppIconScreen() {
           style={{
             width: 74,
             height: 74,
-            borderRadius: 20,
+            borderRadius: activePreviewShape.shape === 'circle' ? 37 : 20,
             backgroundColor: activePreviewIcon.bgColor,
             borderWidth: 2,
             borderColor: theme.accent,
@@ -253,8 +267,8 @@ export default function AppIconScreen() {
           }}
         >
           <Image
-            source={activePreviewIcon.source}
-            style={{ width: 66, height: 66 }}
+            source={activePreviewShape.source}
+            style={{ width: activePreviewImgSize, height: activePreviewImgSize }}
             resizeMode="contain"
           />
         </View>

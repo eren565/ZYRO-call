@@ -9,11 +9,16 @@ import React, {
 import { Appearance, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  DEFAULT_APP_ICON_ID,
+  getAppIconById,
+} from '../constants/appIcons';
+import {
   DEFAULT_DIALER_SOUND_ID,
   getDialerSoundById,
 } from '../constants/dialerSounds';
 
-const STORAGE_KEY = 'zyro_app_preferences_v1';
+export const APP_PREFERENCES_STORAGE_KEY = 'zyro_app_preferences_v1';
+const STORAGE_KEY = APP_PREFERENCES_STORAGE_KEY;
 
 export const ACCENT_COLORS = [
   { id: '#22C55E', label: 'ZYRO Green' },
@@ -83,7 +88,9 @@ function hexToRgba(hex, alpha) {
 const DEFAULT_PREFERENCES = {
   themeMode: 'system', // 'system' | 'light' | 'dark'
   accentColor: '#22C55E',
-  selectedAppIcon: 'classic',
+  selectedAppIcon: DEFAULT_APP_ICON_ID,
+  selectedIconShape: 'rounded-square',
+  selectedLoadingLogoId: getAppIconById(DEFAULT_APP_ICON_ID).loadingLogo.id,
   dialerSoundEnabled: true,
   dialerSoundStyle: DEFAULT_DIALER_SOUND_ID,
   dialerHapticsEnabled: true,
@@ -113,6 +120,7 @@ const AppPreferencesContext = createContext({
   updatePreferences: () => {},
   updateCallScreenPref: () => {},
   updateAfterCallPref: () => {},
+  resetPreferences: async () => {},
 });
 
 /**
@@ -140,9 +148,18 @@ export function AppPreferencesProvider({ children }) {
       .then((raw) => {
         if (!active || !raw) return;
         const parsed = JSON.parse(raw);
+        const resolvedIcon = getAppIconById(parsed.selectedAppIcon);
+        const validShapes = ['rounded-square', 'square', 'circle'];
+        const resolvedShape = validShapes.includes(parsed.selectedIconShape)
+          ? parsed.selectedIconShape
+          : resolvedIcon.shape;
+
         setPreferences((prev) => ({
           ...prev,
           ...parsed,
+          selectedAppIcon: resolvedIcon.id,
+          selectedIconShape: resolvedShape,
+          selectedLoadingLogoId: resolvedIcon.loadingLogo.id,
           dialerSoundStyle: getDialerSoundById(parsed.dialerSoundStyle).id,
           callScreen: {
             ...prev.callScreen,
@@ -174,6 +191,13 @@ export function AppPreferencesProvider({ children }) {
     (partial) => {
       setPreferences((prev) => {
         const next = { ...prev, ...partial };
+        if (partial && 'selectedAppIcon' in partial) {
+          const resolvedIcon = getAppIconById(partial.selectedAppIcon);
+          next.selectedAppIcon = resolvedIcon.id;
+          next.selectedIconShape =
+            partial.selectedIconShape || resolvedIcon.shape;
+          next.selectedLoadingLogoId = resolvedIcon.loadingLogo.id;
+        }
         persist(next);
         return next;
       });
@@ -215,6 +239,19 @@ export function AppPreferencesProvider({ children }) {
     [persist]
   );
 
+  const resetPreferences = useCallback(async () => {
+    const fresh = {
+      ...DEFAULT_PREFERENCES,
+      callScreen: { ...DEFAULT_PREFERENCES.callScreen },
+      afterCall: { ...DEFAULT_PREFERENCES.afterCall },
+    };
+    setPreferences(fresh);
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(fresh)).catch(
+      () => {}
+    );
+    return fresh;
+  }, []);
+
   const effectiveSystemScheme = hookScheme || appearanceScheme || 'light';
 
   const theme = useMemo(() => {
@@ -242,6 +279,7 @@ export function AppPreferencesProvider({ children }) {
         updatePreferences,
         updateCallScreenPref,
         updateAfterCallPref,
+        resetPreferences,
       }}
     >
       {children}

@@ -254,9 +254,8 @@ export default function FavoritesScreen() {
                     <Pressable
                       onPress={() => {
                         const clean = primaryNumber.replace(/[^\d+*#]/g, '');
-                        if (clean) {
-                          Linking.openURL(`tel:${clean}`).catch(() => {});
-                        }
+                        if (!clean) return;
+                        Linking.openURL(`tel:${clean}`).catch(() => {});
                       }}
                       accessibilityRole="button"
                       accessibilityLabel={`Call ${fav.name}`}

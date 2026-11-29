@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
-import { Phone, Star, Users } from 'lucide-react-native';
+import { Phone, Plus, Star, Users } from 'lucide-react-native';
 import AppHeader from '../../components/header/AppHeader';
 import { CARD_METRICS, FAB_METRICS } from '../../constants/layout';
 import { useAppPreferences } from '../../context/AppPreferencesContext';
@@ -79,6 +79,21 @@ export default function ContactsScreen() {
       className="flex-1"
     >
       <AppHeader searchQuery={searchQuery} onSearchChange={setSearchQuery} />
+
+      {permissionStatus === 'granted' ? (
+        <View className="flex-row justify-end px-4 pt-2.5">
+          <Pressable
+            onPress={() => router.push('/add-contact')}
+            style={{ backgroundColor: theme.accentSoft }}
+            className="flex-row items-center gap-1.5 rounded-full px-3.5 py-2 active:opacity-80"
+          >
+            <Plus size={16} color={theme.accent} />
+            <Text style={{ color: theme.accent }} className="text-xs font-bold">
+              Add Contact
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {permissionStatus !== 'granted' ? (
         <View className="flex-1 items-center justify-center px-8 pb-28">

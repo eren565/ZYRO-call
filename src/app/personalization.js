@@ -9,7 +9,10 @@ import {
   Palette,
 } from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
-import { getAppIconById } from '../constants/appIcons';
+import {
+  getAppIconById,
+  resolveIconShapeAsset,
+} from '../constants/appIcons';
 import {
   THEME_MODES,
   useAppPreferences,
@@ -56,6 +59,10 @@ export default function PersonalizationScreen() {
     THEME_MODES.find((m) => m.id === preferences.themeMode)?.label ||
     'System Default';
   const activeIcon = getAppIconById(preferences.selectedAppIcon);
+  const activeIconShape = resolveIconShapeAsset(
+    activeIcon,
+    preferences.selectedIconShape
+  );
 
   return (
     <SafeAreaView
@@ -161,8 +168,12 @@ export default function PersonalizationScreen() {
                   className="flex-row items-center gap-1.5 rounded-full px-2 py-0.5"
                 >
                   <Image
-                    source={activeIcon.source}
-                    style={{ width: 14, height: 14, borderRadius: 3 }}
+                    source={activeIconShape.source}
+                    style={{
+                      width: 14,
+                      height: 14,
+                      borderRadius: activeIconShape.shape === 'circle' ? 7 : 3,
+                    }}
                     resizeMode="contain"
                   />
                   <Text

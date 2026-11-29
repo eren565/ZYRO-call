@@ -27,7 +27,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/logo/loadingLogo.png",
+          "image": "./assets/logo/loadings/loadingLogo.png",
           "imageWidth": 120,
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF"

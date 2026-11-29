@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Contact } from 'expo-contacts';
 
-const FAVORITES_STORAGE_KEY = 'zyro_favorite_contacts_v1';
+export const FAVORITES_STORAGE_KEY = 'zyro_favorite_contacts_v1';
 
 const DEFAULT_STATE = {
   ids: [],
@@ -71,7 +71,7 @@ export async function toggleFavoriteContact(contactId) {
 
   let nextIsFavorite = !currentlyInIds;
 
-  // If not explicitly in local `ids`, check if it was starred natively and unstarred locally
+  // If not explicitly in local `ids`, check if it was starred natively and unstarred locally.
   if (!currentlyInIds && !current.unstarredIds.includes(contactId)) {
     try {
       const nativeFav = await new Contact(contactId).getIsFavourite();

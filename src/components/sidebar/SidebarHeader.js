@@ -2,7 +2,10 @@ import React from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { X } from 'lucide-react-native';
-import { getAppIconById } from '../../constants/appIcons';
+import {
+  getAppIconById,
+  resolveIconShapeAsset,
+} from '../../constants/appIcons';
 import { useAppPreferences } from '../../context/AppPreferencesContext';
 
 /**
@@ -12,6 +15,11 @@ import { useAppPreferences } from '../../context/AppPreferencesContext';
 export default function SidebarHeader({ theme, onClose }) {
   const { preferences } = useAppPreferences();
   const activeIcon = getAppIconById(preferences.selectedAppIcon);
+  const shapeAsset = resolveIconShapeAsset(
+    activeIcon,
+    preferences.selectedIconShape
+  );
+  const iconSize = Math.round(34 * (shapeAsset.visualScale || 1));
   const version = Constants.expoConfig?.version || '1.0.0';
   const isDark = theme.isDark;
 
@@ -25,24 +33,27 @@ export default function SidebarHeader({ theme, onClose }) {
               borderColor: theme.accent,
               width: 44,
               height: 44,
+              borderRadius: shapeAsset.shape === 'circle' ? 22 : 14,
             }}
-            className="items-center justify-center overflow-hidden rounded-2xl border"
+            className="items-center justify-center overflow-hidden border"
           >
             <Image
-              source={activeIcon.source}
-              style={{ width: 34, height: 34 }}
+              source={shapeAsset.source}
+              style={{ width: iconSize, height: iconSize }}
               resizeMode="contain"
             />
           </View>
 
           <View className="flex-1">
-            <Text
-              className={`text-[24px] font-extrabold tracking-tight ${
-                isDark ? 'text-[#F9FAFB]' : 'text-[#111827]'
-              }`}
-            >
-              ZYRO
-            </Text>
+            <View className="flex-row items-center gap-2">
+              <Text
+                className={`text-[24px] font-extrabold tracking-tight ${
+                  isDark ? 'text-[#F9FAFB]' : 'text-[#111827]'
+                }`}
+              >
+                ZYRO
+              </Text>
+            </View>
             <Text
               className={`text-xs font-medium ${
                 isDark ? 'text-[#9CA3AF]' : 'text-[#64748B]'

@@ -48,15 +48,39 @@ export const FILTER_METRICS = {
 };
 
 export const RECENT_ROW_METRICS = {
-  minHeight: 72,
-  paddingHorizontal: 10,
-  paddingVertical: 8,
+  minHeight: 78,
+  listHorizontalMargin: 10,
+  paddingHorizontal: 11,
+  paddingVertical: 7,
+  cardGap: 8,
+  borderRadius: 18,
   avatarSize: 50,
-  avatarFontSize: 18,
+  avatarFontSize: 19,
   titleSize: 15.5,
-  metaSize: 12.5,
-  statusIconSize: 17,
-  callIconSize: 24,
+  statusTextSize: 11.5,
+  metaSize: 11.5,
+  statusIconSize: 13,
+  badgeHeight: 19,
+  actionButtonSize: 40,
+  callIconSize: 20,
+  actionGap: 7,
+};
+
+export const RECENT_SWIPE_CONFIG = {
+  // Maximum swipe distance relative to card width, clamped across phone widths
+  maxSwipeRatio: 0.8,
+  minMaxSwipeDistance: 240,
+  maxMaxSwipeDistance: 330,
+  // Configurable activation threshold within 35%-44% of maximum allowed swipe distance (default 40%)
+  activationRatio: 0.4,
+  minActivationRatio: 0.35,
+  maxActivationRatio: 0.44,
+  panActiveOffsetX: [-14, 14],
+  panFailOffsetY: [-10, 10],
+  // 5-stop gesture-driven ramps strictly following RED -> GREEN and RED -> PURPLE -> BLUE
+  progressStops: [0, 0.25, 0.5, 0.75, 1],
+  callColors: ['#EF4444', '#D96A42', '#B59B3D', '#71B34A', '#16A34A'],
+  messageColors: ['#EF4444', '#C34B79', '#8646A9', '#5556C5', '#0EA5E9'],
 };
 
 export const SIDEBAR_METRICS = {

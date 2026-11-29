@@ -1,9 +1,12 @@
 import '../../global.css';
 import React, { useEffect } from 'react';
+import { Asset } from 'expo-asset';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ALL_LOADING_LOGO_SOURCES } from '../constants/appIcons';
 import { AppInitProvider } from '../context/AppInitContext';
 import {
   AppPreferencesProvider,
@@ -15,6 +18,10 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
   const { preferences, theme } = useAppPreferences();
+
+  useEffect(() => {
+    Asset.loadAsync(ALL_LOADING_LOGO_SOURCES).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (preferences.dialerSoundEnabled !== false) {
@@ -123,12 +130,14 @@ function RootNavigator() {
  */
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
-      <AppPreferencesProvider>
-        <AppInitProvider>
-          <RootNavigator />
-        </AppInitProvider>
-      </AppPreferencesProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <AppPreferencesProvider>
+          <AppInitProvider>
+            <RootNavigator />
+          </AppInitProvider>
+        </AppPreferencesProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

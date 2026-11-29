@@ -15,7 +15,12 @@ import { createKeypadSoundController } from '../utils/keypadAudio';
  * ZYRO Settings screen accessible from the sidebar, header dropdown, and Dialer header.
  */
 export default function SettingsScreen() {
-  const { preferences, theme, updatePreferences } = useAppPreferences();
+  const {
+    preferences,
+    theme,
+    updatePreferences,
+    resetPreferences,
+  } = useAppPreferences();
   const [autoNotesPrompt, setAutoNotesPrompt] = useState(true);
   const previewControllerRef = useRef(null);
   const version = Constants.expoConfig?.version || '1.0.0';
@@ -255,18 +260,22 @@ export default function SettingsScreen() {
           }}
           className="rounded-2xl border p-4"
         >
-          <Text
-            style={{ color: theme.textPrimary }}
-            className="text-sm font-semibold"
-          >
-            ZYRO Calling App
-          </Text>
-          <Text
-            style={{ color: theme.textSecondary }}
-            className="mt-1 text-xs"
-          >
-            Version {version}
-          </Text>
+          <View className="flex-row items-center justify-between">
+            <View>
+              <Text
+                style={{ color: theme.textPrimary }}
+                className="text-sm font-semibold"
+              >
+                ZYRO Calling App
+              </Text>
+              <Text
+                style={{ color: theme.textSecondary }}
+                className="mt-1 text-xs"
+              >
+                Version {version}
+              </Text>
+            </View>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>

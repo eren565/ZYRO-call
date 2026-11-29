@@ -1,13 +1,29 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Image, View } from 'react-native';
+import { Animated, Image, View, useWindowDimensions } from 'react-native';
 
 /**
- * Minimal full-screen ZYRO loading screen with a smooth pop-front spring animation.
+ * Full-screen ZYRO loading screen preserving the pop-front spring animation
+ * while synchronizing its background with the active theme (Light / Dark / System Default)
+ * and displaying the selected app icon's transparent loading logo proportionally centered.
  */
-export default function Loading({ onReady, onAnimationComplete }) {
+export default function Loading({
+  logoSource,
+  logoWidth = 132,
+  logoHeight = 132,
+  backgroundColor = '#FFFFFF',
+  onReady,
+  onAnimationComplete,
+}) {
+  const { width: viewportWidth } = useWindowDimensions();
   const scale = useRef(new Animated.Value(0.5)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const hasCalledComplete = useRef(false);
+
+  // Keep padding on narrow screens while preserving exact aspect ratio
+  const maxWidth = Math.max(viewportWidth - 64, 140);
+  const fitRatio = logoWidth > maxWidth ? maxWidth / logoWidth : 1;
+  const fittedWidth = Math.round(logoWidth * fitRatio);
+  const fittedHeight = Math.round(logoHeight * fitRatio);
 
   useEffect(() => {
     Animated.parallel([
@@ -34,12 +50,30 @@ export default function Loading({ onReady, onAnimationComplete }) {
   return (
     <View
       onLayout={onReady}
-      className="flex-1 items-center justify-center bg-green-100"
+      style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor,
+        paddingHorizontal: 32,
+      }}
     >
-      <Animated.View style={{ opacity, transform: [{ scale }] }}>
+      <Animated.View
+        style={{
+          opacity,
+          transform: [{ scale }],
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: 'transparent',
+        }}
+      >
         <Image
-          source={require('../../../assets/logo/loadingLogo.png')}
-          className="h-[120px] w-[120px]"
+          source={logoSource}
+          style={{
+            width: fittedWidth,
+            height: fittedHeight,
+            backgroundColor: 'transparent',
+          }}
           resizeMode="contain"
         />
       </Animated.View>

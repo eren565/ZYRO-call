@@ -16,7 +16,7 @@ export default function TabsLayout() {
   const tabBarHeight = TAB_BAR_METRICS.baseHeight + bottomPadding - 8;
 
   return (
-    <View style={{ backgroundColor: theme.background }} className="flex-1">
+    <View style={{ flex: 1, backgroundColor: theme.background }} className="flex-1">
       <Tabs
         initialRouteName="index"
         screenOptions={{

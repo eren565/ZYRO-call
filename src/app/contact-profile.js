@@ -12,7 +12,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Contact } from 'expo-contacts';
-import { Edit3, Mail, Phone, Star, StickyNote } from 'lucide-react-native';
+import {
+  Edit3,
+  Mail,
+  Phone,
+  Star,
+  StickyNote,
+} from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
 import { useAppPreferences } from '../context/AppPreferencesContext';
 import {
