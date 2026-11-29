@@ -1,40 +1,56 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { X } from 'lucide-react-native';
+import { getAppIconById } from '../../constants/appIcons';
+import { useAppPreferences } from '../../context/AppPreferencesContext';
 
 /**
- * Clean ZYRO sidebar header showing app name, tagline, dynamic version, and close button.
+ * Clean ZYRO sidebar header showing active ZYRO app icon preview, app name,
+ * tagline, dynamic version, and close button.
  */
 export default function SidebarHeader({ theme, onClose }) {
+  const { preferences } = useAppPreferences();
+  const activeIcon = getAppIconById(preferences.selectedAppIcon);
   const version = Constants.expoConfig?.version || '1.0.0';
   const isDark = theme.isDark;
 
   return (
     <View className="px-5 pb-4 pt-2">
       <View className="flex-row items-start justify-between">
-        <View className="flex-1 pr-3">
-          <Text
-            className={`text-[26px] font-extrabold tracking-tight ${
-              isDark ? 'text-[#F9FAFB]' : 'text-[#111827]'
-            }`}
+        <View className="flex-1 flex-row items-center gap-3 pr-3">
+          <View
+            style={{
+              backgroundColor: activeIcon.bgColor,
+              borderColor: theme.accent,
+              width: 44,
+              height: 44,
+            }}
+            className="items-center justify-center overflow-hidden rounded-2xl border"
           >
-            ZYRO
-          </Text>
-          <Text
-            className={`mt-1 text-sm font-medium ${
-              isDark ? 'text-[#9CA3AF]' : 'text-[#64748B]'
-            }`}
-          >
-            Your calls. Your style.
-          </Text>
-          <Text
-            className={`mt-1 text-xs font-medium opacity-75 ${
-              isDark ? 'text-[#9CA3AF]' : 'text-[#64748B]'
-            }`}
-          >
-            v{version}
-          </Text>
+            <Image
+              source={activeIcon.source}
+              style={{ width: 34, height: 34 }}
+              resizeMode="contain"
+            />
+          </View>
+
+          <View className="flex-1">
+            <Text
+              className={`text-[24px] font-extrabold tracking-tight ${
+                isDark ? 'text-[#F9FAFB]' : 'text-[#111827]'
+              }`}
+            >
+              ZYRO
+            </Text>
+            <Text
+              className={`text-xs font-medium ${
+                isDark ? 'text-[#9CA3AF]' : 'text-[#64748B]'
+              }`}
+            >
+              Your calls. Your style. · v{version}
+            </Text>
+          </View>
         </View>
 
         <Pressable

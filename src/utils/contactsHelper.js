@@ -3,6 +3,7 @@ import {
   getPermissionsAsync,
   requestPermissionsAsync,
 } from 'expo-contacts';
+import { applyAvatarAssignmentsToContacts } from './avatarLibraryStorage';
 
 /**
  * Normalizes a phone number into raw digits and a country-code / trunk-prefix
@@ -106,7 +107,8 @@ export async function fetchDeviceContacts(requestIfNeeded = false) {
     });
   }
 
-  return { status, canAskAgain, contacts: normalizedContacts };
+  const withAvatars = await applyAvatarAssignmentsToContacts(normalizedContacts);
+  return { status, canAskAgain, contacts: withAvatars };
 }
 
 /**

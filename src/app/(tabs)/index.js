@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import AppHeader from '../../components/header/AppHeader';
 import CallLogRow from '../../components/calls/CallLogRow';
 import { FAB_METRICS, FILTER_METRICS } from '../../constants/layout';
+import { useAppPreferences } from '../../context/AppPreferencesContext';
 
 const SAMPLE_CALLS = [
   {
@@ -101,6 +102,7 @@ const SAMPLE_CALLS = [
  * Default ZYRO home tab showing date-grouped compact recent call history.
  */
 export default function RecentCallsScreen() {
+  const { theme } = useAppPreferences();
   const [filter, setFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -141,7 +143,11 @@ export default function RecentCallsScreen() {
     FAB_METRICS.size + FAB_METRICS.marginBottomAboveTabs + 24;
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-white">
+    <SafeAreaView
+      edges={['top']}
+      style={{ backgroundColor: theme.background }}
+      className="flex-1"
+    >
       <AppHeader searchQuery={searchQuery} onSearchChange={setSearchQuery} />
 
       <View className="flex-row items-center gap-2 px-4 pb-1.5 pt-2.5">
@@ -150,16 +156,17 @@ export default function RecentCallsScreen() {
           style={{
             height: FILTER_METRICS.height,
             paddingHorizontal: FILTER_METRICS.paddingHorizontal,
+            backgroundColor:
+              filter === 'all' ? theme.accent : theme.surfaceSecondary,
           }}
-          className={`items-center justify-center rounded-full ${
-            filter === 'all' ? 'bg-green-500' : 'bg-[#F1F5F9]'
-          }`}
+          className="items-center justify-center rounded-full"
         >
           <Text
-            style={{ fontSize: FILTER_METRICS.fontSize }}
-            className={`font-semibold ${
-              filter === 'all' ? 'text-white' : 'text-slate-600'
-            }`}
+            style={{
+              fontSize: FILTER_METRICS.fontSize,
+              color: filter === 'all' ? '#FFFFFF' : theme.textSecondary,
+            }}
+            className="font-semibold"
           >
             All
           </Text>
@@ -170,16 +177,17 @@ export default function RecentCallsScreen() {
           style={{
             height: FILTER_METRICS.height,
             paddingHorizontal: FILTER_METRICS.paddingHorizontal,
+            backgroundColor:
+              filter === 'missed' ? theme.accent : theme.surfaceSecondary,
           }}
-          className={`items-center justify-center rounded-full ${
-            filter === 'missed' ? 'bg-green-500' : 'bg-[#F1F5F9]'
-          }`}
+          className="items-center justify-center rounded-full"
         >
           <Text
-            style={{ fontSize: FILTER_METRICS.fontSize }}
-            className={`font-semibold ${
-              filter === 'missed' ? 'text-white' : 'text-slate-600'
-            }`}
+            style={{
+              fontSize: FILTER_METRICS.fontSize,
+              color: filter === 'missed' ? '#FFFFFF' : theme.textSecondary,
+            }}
+            className="font-semibold"
           >
             Missed
           </Text>
@@ -198,7 +206,10 @@ export default function RecentCallsScreen() {
         ItemSeparatorComponent={() => <View className="h-2" />}
         renderSectionHeader={({ section: { title } }) => (
           <View className="px-2.5 pb-1 pt-2.5">
-            <Text className="text-[12.5px] font-semibold text-[#64748B]">
+            <Text
+              style={{ color: theme.textSecondary }}
+              className="text-[12.5px] font-semibold"
+            >
               {title}
             </Text>
           </View>
@@ -212,7 +223,10 @@ export default function RecentCallsScreen() {
         )}
         ListEmptyComponent={() => (
           <View className="items-center py-12">
-            <Text className="text-[14px] text-[#64748B]">
+            <Text
+              style={{ color: theme.textSecondary }}
+              className="text-[14px]"
+            >
               No matching calls found.
             </Text>
           </View>

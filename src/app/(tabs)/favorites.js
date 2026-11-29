@@ -4,7 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Phone, Star, Users } from 'lucide-react-native';
 import AppHeader from '../../components/header/AppHeader';
-import { CARD_METRICS, COLORS, FAB_METRICS } from '../../constants/layout';
+import { CARD_METRICS, FAB_METRICS } from '../../constants/layout';
+import { useAppPreferences } from '../../context/AppPreferencesContext';
 import { fetchDeviceContacts } from '../../utils/contactsHelper';
 import {
   loadFavoriteState,
@@ -12,11 +13,14 @@ import {
   setContactFavoriteStatus,
   subscribeFavorites,
 } from '../../utils/favoritesStorage';
+import { subscribeAvatarLibrary } from '../../utils/avatarLibraryStorage';
 
 /**
- * Favorites tab backed by persisted ZYRO favorites + real Android device contacts.
+ * Favorites tab backed by persisted ZYRO favorites + real Android device contacts,
+ * responsive to active app theme and accent color.
  */
 export default function FavoritesScreen() {
+  const { theme } = useAppPreferences();
   const [contacts, setContacts] = useState([]);
   const [permissionStatus, setPermissionStatus] = useState('undetermined');
   const [favoriteState, setFavoriteState] = useState({ ids: [], unstarredIds: [] });
@@ -38,10 +42,16 @@ export default function FavoritesScreen() {
 
   useEffect(() => {
     loadData(false);
-    const unsubscribe = subscribeFavorites((nextState) => {
+    const unsubscribeFavorites = subscribeFavorites((nextState) => {
       setFavoriteState(nextState);
     });
-    return unsubscribe;
+    const unsubscribeAvatars = subscribeAvatarLibrary(() => {
+      loadData(false);
+    });
+    return () => {
+      unsubscribeFavorites();
+      unsubscribeAvatars();
+    };
   }, [loadData]);
 
   useFocusEffect(
@@ -66,23 +76,37 @@ export default function FavoritesScreen() {
     FAB_METRICS.size + FAB_METRICS.marginBottomAboveTabs + 24;
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-white">
+    <SafeAreaView
+      edges={['top']}
+      style={{ backgroundColor: theme.background }}
+      className="flex-1"
+    >
       <AppHeader searchQuery={searchQuery} onSearchChange={setSearchQuery} />
 
       {permissionStatus !== 'granted' ? (
         <View className="flex-1 items-center justify-center px-8 pb-28">
-          <View className="mb-5 h-20 w-20 items-center justify-center rounded-2xl bg-green-100">
-            <Users size={36} color={COLORS.accentDark} />
+          <View
+            style={{ backgroundColor: theme.accentSoft }}
+            className="mb-5 h-20 w-20 items-center justify-center rounded-2xl"
+          >
+            <Users size={36} color={theme.accent} />
           </View>
-          <Text className="text-center text-xl font-bold text-[#111827]">
+          <Text
+            style={{ color: theme.textPrimary }}
+            className="text-center text-xl font-bold"
+          >
             Access your contacts
           </Text>
-          <Text className="mt-2.5 text-center text-[15px] leading-6 text-[#64748B]">
+          <Text
+            style={{ color: theme.textSecondary }}
+            className="mt-2.5 text-center text-[15px] leading-6"
+          >
             Allow ZYRO to display your favorite contacts for instant calling.
           </Text>
           <Pressable
             onPress={() => loadData(true)}
-            className="mt-6 min-h-[50px] items-center justify-center rounded-2xl bg-green-500 px-7 py-3.5 active:bg-green-600"
+            style={{ backgroundColor: theme.accent }}
+            className="mt-6 min-h-[50px] items-center justify-center rounded-2xl px-7 py-3.5 active:opacity-90"
           >
             <Text className="text-[15px] font-bold text-white">
               Allow Contacts Access
@@ -101,15 +125,24 @@ export default function FavoritesScreen() {
         >
           {filteredFavorites.length === 0 ? (
             <View className="items-center px-6 py-16">
-              <View className="mb-4 h-16 w-16 items-center justify-center rounded-2xl bg-green-50">
-                <Star size={28} color={COLORS.accentDark} />
+              <View
+                style={{ backgroundColor: theme.accentSoft }}
+                className="mb-4 h-16 w-16 items-center justify-center rounded-2xl"
+              >
+                <Star size={28} color={theme.accent} />
               </View>
-              <Text className="text-center text-base font-semibold text-[#111827]">
+              <Text
+                style={{ color: theme.textPrimary }}
+                className="text-center text-base font-semibold"
+              >
                 {favoriteContacts.length === 0
                   ? 'No favorite contacts yet'
                   : 'No matching favorites found'}
               </Text>
-              <Text className="mt-1.5 text-center text-sm text-[#64748B]">
+              <Text
+                style={{ color: theme.textSecondary }}
+                className="mt-1.5 text-center text-sm"
+              >
                 {favoriteContacts.length === 0
                   ? 'Star any contact in the Contacts tab to pin them here and in the ZYRO Dialer.'
                   : 'Try another name or phone number.'}
@@ -117,7 +150,8 @@ export default function FavoritesScreen() {
               {favoriteContacts.length === 0 ? (
                 <Pressable
                   onPress={() => router.push('/(tabs)/contacts')}
-                  className="mt-5 rounded-full bg-green-500 px-5 py-2.5 active:bg-green-600"
+                  style={{ backgroundColor: theme.accent }}
+                  className="mt-5 rounded-full px-5 py-2.5 active:opacity-90"
                 >
                   <Text className="text-sm font-bold text-white">
                     Browse Contacts
@@ -137,22 +171,29 @@ export default function FavoritesScreen() {
                       params: { number: primaryNumber },
                     })
                   }
-                  style={{
+                  style={({ pressed }) => ({
                     minHeight: CARD_METRICS.minHeight,
                     paddingHorizontal: CARD_METRICS.paddingHorizontal,
                     paddingVertical: CARD_METRICS.paddingVertical,
-                  }}
-                  className="flex-row items-center justify-between rounded-2xl border border-slate-100 bg-slate-50 active:bg-slate-100"
+                    backgroundColor: pressed ? theme.pressed : theme.surface,
+                    borderColor: theme.divider,
+                  })}
+                  className="flex-row items-center justify-between rounded-2xl border"
                 >
                   <View className="flex-1 flex-row items-center gap-3.5 pr-2">
-                    {fav.imageUri ? (
+                    {fav.imageUri || fav.assignedAvatarSource ? (
                       <Image
-                        source={{ uri: fav.imageUri }}
+                        source={
+                          fav.imageUri
+                            ? { uri: fav.imageUri }
+                            : fav.assignedAvatarSource
+                        }
                         style={{
                           width: CARD_METRICS.avatarSize,
                           height: CARD_METRICS.avatarSize,
+                          backgroundColor: theme.accentSoft,
                         }}
-                        className="rounded-full bg-green-100"
+                        className="rounded-full"
                         resizeMode="cover"
                       />
                     ) : (
@@ -160,12 +201,16 @@ export default function FavoritesScreen() {
                         style={{
                           width: CARD_METRICS.avatarSize,
                           height: CARD_METRICS.avatarSize,
+                          backgroundColor: theme.accentSoft,
                         }}
-                        className="items-center justify-center rounded-full bg-green-100"
+                        className="items-center justify-center rounded-full"
                       >
                         <Text
-                          style={{ fontSize: CARD_METRICS.avatarFontSize }}
-                          className="font-bold text-green-700"
+                          style={{
+                            fontSize: CARD_METRICS.avatarFontSize,
+                            color: theme.accent,
+                          }}
+                          className="font-bold"
                         >
                           {fav.name.charAt(0).toUpperCase()}
                         </Text>
@@ -175,15 +220,21 @@ export default function FavoritesScreen() {
                     <View className="flex-1">
                       <Text
                         numberOfLines={1}
-                        style={{ fontSize: CARD_METRICS.titleSize }}
-                        className="font-semibold text-[#111827]"
+                        style={{
+                          fontSize: CARD_METRICS.titleSize,
+                          color: theme.textPrimary,
+                        }}
+                        className="font-semibold"
                       >
                         {fav.name}
                       </Text>
                       <Text
                         numberOfLines={1}
-                        style={{ fontSize: CARD_METRICS.subtitleSize }}
-                        className="mt-0.5 text-[#64748B]"
+                        style={{
+                          fontSize: CARD_METRICS.subtitleSize,
+                          color: theme.textSecondary,
+                        }}
+                        className="mt-0.5"
                       >
                         {primaryNumber}
                       </Text>
@@ -195,7 +246,7 @@ export default function FavoritesScreen() {
                       onPress={() => setContactFavoriteStatus(fav.id, false)}
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${fav.name} from favorites`}
-                      className="h-10 w-10 items-center justify-center rounded-full active:bg-amber-50"
+                      className="h-10 w-10 items-center justify-center rounded-full active:opacity-75"
                     >
                       <Star size={20} color="#F59E0B" fill="#F59E0B" />
                     </Pressable>
@@ -212,8 +263,9 @@ export default function FavoritesScreen() {
                       style={{
                         width: CARD_METRICS.callButtonSize,
                         height: CARD_METRICS.callButtonSize,
+                        backgroundColor: theme.accent,
                       }}
-                      className="items-center justify-center rounded-full bg-green-500 active:bg-green-600"
+                      className="items-center justify-center rounded-full active:opacity-90"
                     >
                       <Phone size={CARD_METRICS.callIconSize} color="#FFFFFF" />
                     </Pressable>

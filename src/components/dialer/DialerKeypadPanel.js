@@ -33,9 +33,12 @@ const DialerKeypadPanel = React.memo(function DialerKeypadPanel({
   phoneNumber,
   sims,
   isDark,
+  accentColor = '#22C55E',
   isCompactHeight,
   onDigitPress,
+  onDigitPressIn,
   onBackspace,
+  onDeletePressIn,
   onClear,
   onCall,
 }) {
@@ -91,6 +94,7 @@ const DialerKeypadPanel = React.memo(function DialerKeypadPanel({
         </ScrollView>
 
         <Pressable
+          onPressIn={() => onDeletePressIn?.()}
           onPress={onBackspace}
           onLongPress={onClear}
           hitSlop={8}
@@ -111,6 +115,7 @@ const DialerKeypadPanel = React.memo(function DialerKeypadPanel({
             {row.map((keyItem) => (
               <Pressable
                 key={keyItem.digit}
+                onPressIn={() => onDigitPressIn?.(keyItem.digit)}
                 onPress={() => onDigitPress(keyItem.digit)}
                 onLongPress={
                   keyItem.digit === '0' ? () => onDigitPress('+') : undefined
@@ -157,7 +162,8 @@ const DialerKeypadPanel = React.memo(function DialerKeypadPanel({
                   onPress={() => onCall(sim)}
                   accessibilityRole="button"
                   accessibilityLabel={`Call with SIM ${sim.slotNumber} ${sim.displayName}`}
-                  className="h-14 w-14 items-center justify-center rounded-full bg-green-500 shadow-md active:scale-95 active:bg-green-600"
+                  style={{ backgroundColor: accentColor }}
+                  className="h-14 w-14 items-center justify-center rounded-full shadow-md active:scale-95 active:opacity-90"
                 >
                   <Phone size={24} color="#FFFFFF" />
                 </Pressable>
@@ -191,7 +197,8 @@ const DialerKeypadPanel = React.memo(function DialerKeypadPanel({
                   ? `Call with SIM ${activeSims[0].slotNumber}`
                   : 'Place Call'
               }
-              className="h-14 w-14 items-center justify-center rounded-full bg-green-500 shadow-md active:scale-95 active:bg-green-600"
+              style={{ backgroundColor: accentColor }}
+              className="h-14 w-14 items-center justify-center rounded-full shadow-md active:scale-95 active:opacity-90"
             >
               <Phone size={24} color="#FFFFFF" />
             </Pressable>

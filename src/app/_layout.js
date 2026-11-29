@@ -1,5 +1,5 @@
 import '../../global.css';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -9,11 +9,18 @@ import {
   AppPreferencesProvider,
   useAppPreferences,
 } from '../context/AppPreferencesContext';
+import { preloadKeypadAudio } from '../utils/keypadAudio';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
-  const { theme } = useAppPreferences();
+  const { preferences, theme } = useAppPreferences();
+
+  useEffect(() => {
+    if (preferences.dialerSoundEnabled !== false) {
+      preloadKeypadAudio(preferences.dialerSoundStyle);
+    }
+  }, [preferences.dialerSoundEnabled, preferences.dialerSoundStyle]);
 
   return (
     <>
@@ -48,6 +55,22 @@ function RootNavigator() {
         />
         <Stack.Screen
           name="personalization"
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="theme-colors"
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="app-icon"
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="avatar-library"
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="manage-avatars"
           options={{ animation: 'slide_from_right' }}
         />
         <Stack.Screen

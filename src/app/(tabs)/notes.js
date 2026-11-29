@@ -3,7 +3,8 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FileText, Plus } from 'lucide-react-native';
 import AppHeader from '../../components/header/AppHeader';
-import { CARD_METRICS, COLORS, FAB_METRICS } from '../../constants/layout';
+import { CARD_METRICS, FAB_METRICS } from '../../constants/layout';
+import { useAppPreferences } from '../../context/AppPreferencesContext';
 
 const INITIAL_NOTES = [
   {
@@ -24,6 +25,7 @@ const INITIAL_NOTES = [
  * Call Notes tab for capturing quick post-call reminders.
  */
 export default function NotesScreen() {
+  const { theme } = useAppPreferences();
   const [notes, setNotes] = useState(INITIAL_NOTES);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -53,13 +55,18 @@ export default function NotesScreen() {
     FAB_METRICS.size + FAB_METRICS.marginBottomAboveTabs + 24;
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-white">
+    <SafeAreaView
+      edges={['top']}
+      style={{ backgroundColor: theme.background }}
+      className="flex-1"
+    >
       <AppHeader searchQuery={searchQuery} onSearchChange={setSearchQuery} />
 
       <View className="px-4 pb-2 pt-4">
         <Pressable
           onPress={addQuickNote}
-          className="min-h-[50px] flex-row items-center justify-center gap-2.5 rounded-2xl bg-green-500 px-5 py-3 active:bg-green-600"
+          style={{ backgroundColor: theme.accent }}
+          className="min-h-[50px] flex-row items-center justify-center gap-2.5 rounded-2xl px-5 py-3 active:opacity-90"
         >
           <Plus size={21} color="#FFFFFF" />
           <Text className="text-[16px] font-bold text-white">
@@ -79,7 +86,10 @@ export default function NotesScreen() {
       >
         {filteredNotes.length === 0 ? (
           <View className="items-center py-12">
-            <Text className="text-[15px] text-[#64748B]">
+            <Text
+              style={{ color: theme.textSecondary }}
+              className="text-[15px]"
+            >
               No matching notes found.
             </Text>
           </View>
@@ -91,25 +101,33 @@ export default function NotesScreen() {
                 minHeight: CARD_METRICS.minHeight,
                 paddingHorizontal: CARD_METRICS.paddingHorizontal,
                 paddingVertical: 16,
+                backgroundColor: theme.surface,
+                borderColor: theme.divider,
               }}
-              className="justify-center rounded-2xl border border-slate-100 bg-slate-50"
+              className="justify-center rounded-2xl border"
             >
               <View className="flex-row items-center justify-between gap-2">
                 <View className="flex-1 flex-row items-center gap-2.5">
-                  <FileText size={20} color={COLORS.accentDark} />
+                  <FileText size={20} color={theme.accent} />
                   <Text
                     numberOfLines={1}
-                    style={{ fontSize: 17 }}
-                    className="flex-1 font-semibold text-[#111827]"
+                    style={{ fontSize: 17, color: theme.textPrimary }}
+                    className="flex-1 font-semibold"
                   >
                     {item.contact}
                   </Text>
                 </View>
-                <Text className="text-[13px] text-[#64748B]">
+                <Text
+                  style={{ color: theme.textSecondary }}
+                  className="text-[13px]"
+                >
                   {item.updatedAt}
                 </Text>
               </View>
-              <Text className="mt-2.5 text-[15px] leading-6 text-slate-600">
+              <Text
+                style={{ color: theme.textSecondary }}
+                className="mt-2.5 text-[15px] leading-6"
+              >
                 {item.note}
               </Text>
             </View>

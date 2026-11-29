@@ -3,25 +3,27 @@ import { Pressable, View } from 'react-native';
 import { Tabs, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Clock, FileText, Grip, Star, Users } from 'lucide-react-native';
-import { COLORS, FAB_METRICS, TAB_BAR_METRICS } from '../../constants/layout';
+import { FAB_METRICS, TAB_BAR_METRICS } from '../../constants/layout';
+import { useAppPreferences } from '../../context/AppPreferencesContext';
 
 /**
- * Main bottom tab navigation for ZYRO with a floating dial-pad button.
+ * Main bottom tab navigation for ZYRO wired to active theme & accent colors.
  */
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
+  const { theme } = useAppPreferences();
   const bottomPadding = Math.max(insets.bottom, 10);
   const tabBarHeight = TAB_BAR_METRICS.baseHeight + bottomPadding - 8;
 
   return (
-    <View className="flex-1 bg-white">
+    <View style={{ backgroundColor: theme.background }} className="flex-1">
       <Tabs
         initialRouteName="index"
         screenOptions={{
           headerShown: false,
           animation: 'fade',
-          tabBarActiveTintColor: COLORS.accentDark,
-          tabBarInactiveTintColor: COLORS.textSecondary,
+          tabBarActiveTintColor: theme.accent,
+          tabBarInactiveTintColor: theme.textSecondary,
           tabBarItemStyle: {
             paddingVertical: 4,
             justifyContent: 'center',
@@ -36,9 +38,9 @@ export default function TabsLayout() {
             height: tabBarHeight,
             paddingTop: 8,
             paddingBottom: bottomPadding,
-            backgroundColor: COLORS.background,
+            backgroundColor: theme.background,
             borderTopWidth: 1,
-            borderTopColor: COLORS.border,
+            borderTopColor: theme.divider,
             elevation: 8,
           },
         }}
@@ -90,9 +92,10 @@ export default function TabsLayout() {
           height: FAB_METRICS.size,
           bottom: tabBarHeight + FAB_METRICS.marginBottomAboveTabs,
           right: FAB_METRICS.marginRight,
+          backgroundColor: theme.accent,
           elevation: 8,
         }}
-        className="absolute items-center justify-center rounded-full bg-green-500 shadow-lg active:bg-green-600"
+        className="absolute items-center justify-center rounded-full shadow-lg active:opacity-90"
       >
         <Grip size={FAB_METRICS.iconSize} color="#FFFFFF" />
       </Pressable>

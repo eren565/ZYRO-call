@@ -6,11 +6,12 @@
     "scheme": "zyro",
     "orientation": "portrait",
     "icon": "./assets/logo/Logo.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "package": "com.zyro.call",
       "adaptiveIcon": {
         "foregroundImage": "./assets/logo/Logo.png",
         "backgroundColor": "#FFFFFF"
@@ -35,7 +36,8 @@
       "expo-router",
       "expo-audio",
       "expo-asset",
-      "expo-contacts"
+      "expo-contacts",
+      "./plugins/withZyroLauncherIcons"
     ]
   }
 }

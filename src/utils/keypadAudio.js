@@ -1,148 +1,432 @@
-import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import { Asset } from 'expo-asset';
+import {
+  createAudioPlayer,
+  preload as expoAudioPreload,
+  setAudioModeAsync,
+} from 'expo-audio';
+import {
+  DEFAULT_DIALER_SOUND_ID,
+  DIALER_SOUND_STYLES,
+  getDialerSoundById,
+} from '../constants/dialerSounds';
+import {
+  isNativeSoundPoolAvailable,
+  loadNativeSoundAsync,
+  playNativeSound,
+  releaseNativeSoundPool,
+} from '../../modules/zyro-sound-pool';
 
-const ZYRO_SOUNDS = {
-  low: require('../../assets/sounds/zyro-click.wav'),
-  mid: require('../../assets/sounds/zyro-click-mid.wav'),
-  high: require('../../assets/sounds/zyro-click-high.wav'),
-  delete: require('../../assets/sounds/zyro-delete.wav'),
-  call: require('../../assets/sounds/zyro-call.wav'),
-};
+const PLAYBACK_VOLUME = 1.0;
+const DELETE_VOLUME = 0.78;
+const VOICE_POOL_SIZE = 2;
+const MAX_CACHED_STYLE_POOLS = 2;
+const VOICE_REARM_DELAY_MS = 400;
+const KEYPAD_KEY_REGEX = /^[0-9*#]$/;
 
-const DIGIT_VARIANT = {
-  '1': 'low',
-  '4': 'low',
-  '7': 'low',
-  '*': 'low',
-  '2': 'mid',
-  '5': 'mid',
-  '8': 'mid',
-  '0': 'mid',
-  '3': 'high',
-  '6': 'high',
-  '9': 'high',
-  '#': 'high',
-};
-
-const PLAYBACK_VOLUME = 0.8;
-
-/**
- * Low-latency ZYRO audio controller using bundled WAV assets, 0.8 playback volume,
- * silent-mode respect, and single-voice gating to avoid overlapping clicks.
- */
-export function createKeypadSoundController() {
-  const players = new Map();
-  const playedBefore = new Set();
-  let activePlayer = null;
+function createSingletonSoundEngine() {
+  const stylePools = new Map();
+  const localUris = new Map();
+  const assetPromises = new Map();
   let audioModePromise = null;
-  let playToken = 0;
+  let audioModeReady = false;
+  let preloadPromise = null;
   let disposed = false;
 
   const ensureAudioMode = () => {
     if (!audioModePromise) {
       audioModePromise = setAudioModeAsync({
-        playsInSilentMode: false,
+        playsInSilentMode: true,
         shouldPlayInBackground: false,
         interruptionMode: 'mixWithOthers',
-      }).catch(() => {});
+      })
+        .then(() => {
+          audioModeReady = true;
+        })
+        .catch(() => {
+          audioModeReady = true;
+        });
     }
     return audioModePromise;
   };
 
-  const getPlayer = (variantKey) => {
-    const source = ZYRO_SOUNDS[variantKey];
-    if (!source) return null;
-
-    if (!players.has(variantKey)) {
-      const player = createAudioPlayer(source);
-      player.volume = PLAYBACK_VOLUME;
-      players.set(variantKey, player);
+  const resolveStyleAssetAsync = async (style) => {
+    if (localUris.has(style.id)) {
+      return localUris.get(style.id);
     }
-    return players.get(variantKey);
+
+    if (!assetPromises.has(style.id)) {
+      const promise = (async () => {
+        try {
+          const asset = Asset.fromModule(style.source);
+          await asset.downloadAsync();
+          const uri = asset.localUri || asset.uri;
+          if (uri) {
+            localUris.set(style.id, uri);
+            if (isNativeSoundPoolAvailable()) {
+              await loadNativeSoundAsync(style.id, uri);
+            } else {
+              await expoAudioPreload({ uri }).catch(() => {});
+            }
+          }
+          return uri || null;
+        } catch {
+          return null;
+        }
+      })();
+      assetPromises.set(style.id, promise);
+    }
+
+    return assetPromises.get(style.id);
   };
 
-  const preload = () => {
-    ensureAudioMode();
-    for (const key of Object.keys(ZYRO_SOUNDS)) {
-      try {
-        getPlayer(key);
-      } catch {
-        // Ignore individual preload failures
+  const createVoice = (style, resolvedUri) => {
+    const source = resolvedUri ? { uri: resolvedUri } : style.source;
+    const player = createAudioPlayer(source, {
+      updateInterval: 60000,
+      keepAudioSessionActive: false,
+    });
+    player.volume = PLAYBACK_VOLUME;
+    return {
+      player,
+      readyAtZero: true,
+      hasPlayed: false,
+      rearmTimer: null,
+    };
+  };
+
+  const removeVoice = (voice) => {
+    if (!voice) return;
+    if (voice.rearmTimer) {
+      clearTimeout(voice.rearmTimer);
+      voice.rearmTimer = null;
+    }
+    try {
+      voice.player.pause();
+      if (typeof voice.player.remove === 'function') {
+        voice.player.remove();
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+  };
+
+  const evictOldPoolsIfNeeded = (keepId) => {
+    while (stylePools.size > MAX_CACHED_STYLE_POOLS) {
+      let oldestKey = null;
+      for (const key of stylePools.keys()) {
+        if (key !== keepId) {
+          oldestKey = key;
+          break;
+        }
+      }
+      if (!oldestKey) break;
+      const stale = stylePools.get(oldestKey);
+      stylePools.delete(oldestKey);
+      if (stale) {
+        for (const voice of stale.voices) {
+          removeVoice(voice);
+        }
       }
     }
   };
 
-  const playVariant = (variantKey) => {
-    if (disposed) return;
+  const ensureStylePool = (styleId) => {
+    const resolved = getDialerSoundById(styleId);
+    if (!resolved?.source) return null;
+
+    if (stylePools.has(resolved.id)) {
+      const existing = stylePools.get(resolved.id);
+      stylePools.delete(resolved.id);
+      stylePools.set(resolved.id, existing);
+      return existing;
+    }
+
+    const cachedUri = localUris.get(resolved.id);
+    if (!cachedUri) {
+      // Trigger async cache first so ExoPlayer never stalls building a null/HTTP player
+      resolveStyleAssetAsync(resolved).then((uri) => {
+        if (!disposed && uri && !isNativeSoundPoolAvailable()) {
+          ensureStylePool(resolved.id);
+        }
+      });
+      return null;
+    }
+
+    const voices = [];
+    for (let i = 0; i < VOICE_POOL_SIZE; i += 1) {
+      try {
+        voices.push(createVoice(resolved, cachedUri));
+      } catch {
+        // Ignore individual voice errors
+      }
+    }
+    if (voices.length === 0) return null;
+
+    const pool = { voices, cursor: 0, style: resolved };
+    stylePools.set(resolved.id, pool);
+    evictOldPoolsIfNeeded(resolved.id);
+    return pool;
+  };
+
+  const rearmVoiceLater = (voice) => {
+    if (voice.rearmTimer) {
+      clearTimeout(voice.rearmTimer);
+    }
+    voice.rearmTimer = setTimeout(() => {
+      voice.rearmTimer = null;
+      if (disposed) return;
+      try {
+        const seekResult = voice.player.seekTo(0);
+        if (seekResult && typeof seekResult.then === 'function') {
+          seekResult
+            .then(() => {
+              if (!disposed) {
+                voice.readyAtZero = true;
+              }
+            })
+            .catch(() => {});
+        } else {
+          voice.readyAtZero = true;
+        }
+      } catch {
+        // Fail safely
+      }
+    }, VOICE_REARM_DELAY_MS);
+  };
+
+  const preload = (preferredStyleId = DEFAULT_DIALER_SOUND_ID) => {
+    if (disposed) return Promise.resolve();
     ensureAudioMode();
 
-    const nextPlayer = getPlayer(variantKey);
-    if (!nextPlayer) return;
+    const resolvedPreferredId = getDialerSoundById(preferredStyleId).id;
 
-    const currentToken = ++playToken;
+    if (preloadPromise) {
+      if (!isNativeSoundPoolAvailable()) {
+        ensureStylePool(resolvedPreferredId);
+      }
+      return preloadPromise;
+    }
+
+    preloadPromise = Promise.all(
+      DIALER_SOUND_STYLES.map(async (style) => {
+        const uri = await resolveStyleAssetAsync(style);
+        if (
+          !disposed &&
+          uri &&
+          !isNativeSoundPoolAvailable() &&
+          style.id === resolvedPreferredId
+        ) {
+          ensureStylePool(style.id);
+        }
+      })
+    );
+
+    return preloadPromise;
+  };
+
+  const stop = () => {
+    for (const pool of stylePools.values()) {
+      for (const voice of pool.voices) {
+        if (voice.rearmTimer) {
+          clearTimeout(voice.rearmTimer);
+          voice.rearmTimer = null;
+        }
+        try {
+          if (voice.player.playing) {
+            voice.player.pause();
+          }
+          if (voice.hasPlayed) {
+            voice.player.seekTo(0).catch(() => {});
+          }
+          voice.readyAtZero = true;
+        } catch {
+          // Ignore stop errors
+        }
+      }
+    }
+  };
+
+  const triggerPoolVoice = (pool, style, volume) => {
+    if (disposed || !pool || pool.voices.length === 0) return;
+
+    const len = pool.voices.length;
+    let chosenIdx = -1;
+
+    for (let offset = 0; offset < len; offset += 1) {
+      const idx = (pool.cursor + offset) % len;
+      if (pool.voices[idx].readyAtZero) {
+        chosenIdx = idx;
+        break;
+      }
+    }
+
+    if (chosenIdx === -1) {
+      chosenIdx = pool.cursor % len;
+    }
+    pool.cursor = (chosenIdx + 1) % len;
+
+    let voice = pool.voices[chosenIdx];
+    if (voice.player.currentStatus?.error) {
+      removeVoice(voice);
+      try {
+        voice = createVoice(style, localUris.get(style.id));
+        pool.voices[chosenIdx] = voice;
+      } catch {
+        return;
+      }
+    }
+
+    if (voice.rearmTimer) {
+      clearTimeout(voice.rearmTimer);
+      voice.rearmTimer = null;
+    }
 
     try {
-      if (activePlayer && activePlayer !== nextPlayer) {
-        activePlayer.pause();
-      }
-      activePlayer = nextPlayer;
-      nextPlayer.volume = PLAYBACK_VOLUME;
+      voice.player.volume = volume;
 
-      if (!playedBefore.has(variantKey)) {
-        playedBefore.add(variantKey);
-        nextPlayer.play();
+      if (voice.readyAtZero) {
+        voice.readyAtZero = false;
+        voice.hasPlayed = true;
+        voice.player.play();
+        rearmVoiceLater(voice);
         return;
       }
 
-      nextPlayer.pause();
-      nextPlayer
-        .seekTo(0)
-        .then(() => {
-          if (!disposed && currentToken === playToken) {
-            nextPlayer.play();
-          }
-        })
-        .catch(() => {
-          if (!disposed && currentToken === playToken) {
-            nextPlayer.play();
-          }
-        });
+      const seekResult = voice.player.seekTo(0);
+      if (seekResult && typeof seekResult.then === 'function') {
+        seekResult
+          .then(() => {
+            if (!disposed) {
+              voice.hasPlayed = true;
+              voice.readyAtZero = false;
+              voice.player.play();
+              rearmVoiceLater(voice);
+            }
+          })
+          .catch(() => {});
+      } else {
+        voice.hasPlayed = true;
+        voice.readyAtZero = false;
+        voice.player.play();
+        rearmVoiceLater(voice);
+      }
     } catch {
-      // Fail safely without breaking keypad input
+      // Fail safely without impacting UI responsiveness
     }
   };
 
-  const playKey = (digit) => {
-    playVariant(DIGIT_VARIANT[digit] || 'low');
+  const playStyle = (
+    styleId = DEFAULT_DIALER_SOUND_ID,
+    volume = PLAYBACK_VOLUME
+  ) => {
+    if (disposed) return;
+
+    const resolved = getDialerSoundById(styleId);
+
+    // Fastest path (<10ms): Android SoundPool in native ZYRO builds
+    if (isNativeSoundPoolAvailable() && playNativeSound(resolved.id, volume)) {
+      return;
+    }
+
+    const pool = ensureStylePool(resolved.id);
+    if (!pool) {
+      resolveStyleAssetAsync(resolved).then((uri) => {
+        if (!disposed && uri) {
+          if (isNativeSoundPoolAvailable()) {
+            playNativeSound(resolved.id, volume);
+            return;
+          }
+          const readyPool = ensureStylePool(resolved.id);
+          if (readyPool) {
+            ensureAudioMode().then(() => {
+              triggerPoolVoice(readyPool, readyPool.style, volume);
+            });
+          }
+        }
+      });
+      return;
+    }
+
+    if (!audioModeReady) {
+      ensureAudioMode().then(() => {
+        triggerPoolVoice(pool, pool.style, volume);
+      });
+      return;
+    }
+
+    triggerPoolVoice(pool, pool.style, volume);
   };
 
-  const playDelete = () => {
-    playVariant('delete');
+  const playKey = (digit, styleId = DEFAULT_DIALER_SOUND_ID) => {
+    if (!KEYPAD_KEY_REGEX.test(String(digit))) {
+      return;
+    }
+    playStyle(styleId, PLAYBACK_VOLUME);
   };
 
-  const playCall = () => {
-    playVariant('call');
+  const playDigit = (digit, styleId = DEFAULT_DIALER_SOUND_ID) => {
+    playKey(digit, styleId);
   };
 
-  const dispose = () => {
+  const playDelete = (styleId = DEFAULT_DIALER_SOUND_ID) => {
+    playStyle(styleId, DELETE_VOLUME);
+  };
+
+  const releaseAll = () => {
     disposed = true;
-    playToken += 1;
-    activePlayer = null;
-    playedBefore.clear();
-    for (const player of players.values()) {
-      try {
-        player.pause();
-        if (typeof player.remove === 'function') {
-          player.remove();
-        }
-        if (typeof player.release === 'function') {
-          player.release();
-        }
-      } catch {
-        // Ignore cleanup errors
+    localUris.clear();
+    assetPromises.clear();
+    preloadPromise = null;
+    for (const pool of stylePools.values()) {
+      for (const voice of pool.voices) {
+        removeVoice(voice);
       }
     }
-    players.clear();
+    stylePools.clear();
+    releaseNativeSoundPool();
   };
 
-  return { preload, playKey, playDelete, playCall, dispose };
+  return {
+    preload,
+    playStyle,
+    playKey,
+    playDigit,
+    playDelete,
+    stop,
+    releaseAll,
+  };
+}
+
+let sharedEngine = null;
+
+export function getKeypadSoundEngine() {
+  if (!sharedEngine) {
+    sharedEngine = createSingletonSoundEngine();
+  }
+  return sharedEngine;
+}
+
+export function preloadKeypadAudio(preferredStyleId = DEFAULT_DIALER_SOUND_ID) {
+  return getKeypadSoundEngine().preload(preferredStyleId);
+}
+
+/**
+ * Returns a controller backed by the warm global ZYRO sound engine.
+ * Calling dispose() stops active voices without tearing down preloaded pools across screens.
+ */
+export function createKeypadSoundController() {
+  const engine = getKeypadSoundEngine();
+  return {
+    preload: (styleId) => engine.preload(styleId),
+    playStyle: (styleId, volume) => engine.playStyle(styleId, volume),
+    playKey: (digit, styleId) => engine.playKey(digit, styleId),
+    playDigit: (digit, styleId) => engine.playDigit(digit, styleId),
+    playDelete: (styleId) => engine.playDelete(styleId),
+    stop: () => engine.stop(),
+    dispose: () => engine.stop(),
+    releaseAll: () => {
+      engine.releaseAll();
+      sharedEngine = null;
+    },
+  };
 }

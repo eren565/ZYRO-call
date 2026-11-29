@@ -13,15 +13,9 @@ export default function SidebarMenuItem({
 }) {
   const isDark = theme.isDark;
 
-  const rowBgClass = active
-    ? 'bg-[#22C55E]/15'
-    : isDark
-    ? 'active:bg-[#292B33]'
-    : 'active:bg-[#F1F5F9]';
+  const rowBgClass = isDark ? 'active:bg-[#292B33]' : 'active:bg-[#F1F5F9]';
 
-  const labelColorClass = active
-    ? 'font-semibold text-[#22C55E]'
-    : isDark
+  const labelColorClass = isDark
     ? 'font-medium text-[#F9FAFB]'
     : 'font-medium text-[#111827]';
 
@@ -31,6 +25,7 @@ export default function SidebarMenuItem({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
+      style={active ? { backgroundColor: theme.accentSoft } : undefined}
       className={`mx-2 min-h-[54px] flex-row items-center rounded-xl px-5 ${rowBgClass}`}
     >
       <View className="w-7 items-center justify-center">
@@ -42,7 +37,10 @@ export default function SidebarMenuItem({
 
       <Text
         numberOfLines={1}
-        className={`ml-3.5 flex-1 text-[15.5px] ${labelColorClass}`}
+        style={active ? { color: theme.accent } : undefined}
+        className={`ml-3.5 flex-1 text-[15.5px] ${
+          active ? 'font-semibold' : labelColorClass
+        }`}
       >
         {label}
       </Text>

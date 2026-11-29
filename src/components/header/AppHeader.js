@@ -21,7 +21,8 @@ import {
   X,
 } from 'lucide-react-native';
 import AppSidebar from '../sidebar/AppSidebar';
-import { COLORS, HEADER_METRICS } from '../../constants/layout';
+import { HEADER_METRICS } from '../../constants/layout';
+import { useAppPreferences } from '../../context/AppPreferencesContext';
 
 /**
  * Compact horizontal ZYRO header with:
@@ -37,6 +38,7 @@ export default function AppHeader({
   onHelpPress,
 }) {
   const insets = useSafeAreaInsets();
+  const { theme } = useAppPreferences();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [dropdownMounted, setDropdownMounted] = useState(false);
@@ -170,51 +172,60 @@ export default function AppHeader({
           paddingHorizontal: HEADER_METRICS.paddingHorizontal,
           paddingVertical: HEADER_METRICS.paddingVertical,
           gap: HEADER_METRICS.gap,
+          backgroundColor: theme.background,
+          borderBottomColor: theme.divider,
         }}
-        className="flex-row items-center border-b border-slate-100 bg-white"
+        className="flex-row items-center border-b"
       >
         {/* LEFT: Hamburger menu */}
         <Pressable
           onPress={handleOpenSidebar}
           accessibilityRole="button"
           accessibilityLabel="Open navigation menu"
-          style={{
+          style={({ pressed }) => ({
             width: HEADER_METRICS.menuButtonSize,
             height: HEADER_METRICS.menuButtonSize,
-          }}
-          className="items-center justify-center rounded-full bg-[#F1F5F9] active:bg-slate-200"
+            backgroundColor: pressed ? theme.pressed : theme.surfaceSecondary,
+          })}
+          className="items-center justify-center rounded-full"
         >
-          <Menu size={HEADER_METRICS.menuIconSize} color={COLORS.textPrimary} />
+          <Menu size={HEADER_METRICS.menuIconSize} color={theme.textPrimary} />
         </Pressable>
 
         {/* CENTER: Search input */}
         <View
-          style={{ height: HEADER_METRICS.searchHeight }}
-          className="flex-1 flex-row items-center rounded-full bg-[#F1F5F9] px-4"
+          style={{
+            height: HEADER_METRICS.searchHeight,
+            backgroundColor: theme.surfaceSecondary,
+          }}
+          className="flex-1 flex-row items-center rounded-full px-4"
         >
           <Search
             size={HEADER_METRICS.searchIconSize}
-            color={COLORS.textSecondary}
+            color={theme.textSecondary}
           />
           <TextInput
             value={currentQuery}
             onChangeText={handleQueryChange}
             placeholder={placeholder}
-            placeholderTextColor={COLORS.textSecondary}
+            placeholderTextColor={theme.textSecondary}
             returnKeyType="search"
             autoCorrect={false}
             accessibilityLabel={placeholder}
-            style={{ fontSize: HEADER_METRICS.searchFontSize }}
-            className="ml-2.5 flex-1 py-0 text-[#111827]"
+            style={{
+              fontSize: HEADER_METRICS.searchFontSize,
+              color: theme.textPrimary,
+            }}
+            className="ml-2.5 flex-1 py-0"
           />
           {currentQuery.length > 0 ? (
             <Pressable
               onPress={() => handleQueryChange('')}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
-              className="ml-1 h-8 w-8 items-center justify-center rounded-full active:bg-slate-200"
+              className="ml-1 h-8 w-8 items-center justify-center rounded-full"
             >
-              <X size={18} color={COLORS.textSecondary} />
+              <X size={18} color={theme.textSecondary} />
             </Pressable>
           ) : null}
         </View>
@@ -224,15 +235,16 @@ export default function AppHeader({
           onPress={handleToggleDropdown}
           accessibilityRole="button"
           accessibilityLabel="More options"
-          style={{
+          style={({ pressed }) => ({
             width: HEADER_METRICS.moreButtonSize,
             height: HEADER_METRICS.moreButtonSize,
-          }}
-          className="items-center justify-center rounded-full bg-[#F1F5F9] active:bg-slate-200"
+            backgroundColor: pressed ? theme.pressed : theme.surfaceSecondary,
+          })}
+          className="items-center justify-center rounded-full"
         >
           <EllipsisVertical
             size={HEADER_METRICS.moreIconSize}
-            color={COLORS.textPrimary}
+            color={theme.textPrimary}
           />
         </Pressable>
       </View>
@@ -261,22 +273,30 @@ export default function AppHeader({
                 right: HEADER_METRICS.paddingHorizontal,
                 width: 212,
                 elevation: 12,
+                backgroundColor: theme.isDark ? theme.surface : theme.background,
+                borderColor: theme.divider,
                 opacity: dropdownOpacity,
                 transform: [
                   { scale: dropdownScale },
                   { translateY: dropdownTranslateY },
                 ],
               }}
-              className="overflow-hidden rounded-2xl border border-slate-100 bg-white py-1.5 shadow-xl"
+              className="overflow-hidden rounded-2xl border py-1.5 shadow-xl"
             >
               <Pressable
                 onPress={handleSelectSettings}
                 accessibilityRole="button"
                 accessibilityLabel="Settings"
-                className="min-h-[50px] flex-row items-center gap-3.5 px-4 py-3 active:bg-[#F1F5F9]"
+                style={({ pressed }) => ({
+                  backgroundColor: pressed ? theme.pressed : 'transparent',
+                })}
+                className="min-h-[50px] flex-row items-center gap-3.5 px-4 py-3"
               >
-                <Settings size={20} color={COLORS.textPrimary} />
-                <Text className="text-[15px] font-medium text-[#111827]">
+                <Settings size={20} color={theme.textPrimary} />
+                <Text
+                  style={{ color: theme.textPrimary }}
+                  className="text-[15px] font-medium"
+                >
                   Settings
                 </Text>
               </Pressable>
@@ -285,24 +305,39 @@ export default function AppHeader({
                 onPress={handleSelectCallSettings}
                 accessibilityRole="button"
                 accessibilityLabel="Call settings"
-                className="min-h-[50px] flex-row items-center gap-3.5 px-4 py-3 active:bg-[#F1F5F9]"
+                style={({ pressed }) => ({
+                  backgroundColor: pressed ? theme.pressed : 'transparent',
+                })}
+                className="min-h-[50px] flex-row items-center gap-3.5 px-4 py-3"
               >
-                <PhoneCall size={20} color={COLORS.textPrimary} />
-                <Text className="text-[15px] font-medium text-[#111827]">
+                <PhoneCall size={20} color={theme.textPrimary} />
+                <Text
+                  style={{ color: theme.textPrimary }}
+                  className="text-[15px] font-medium"
+                >
                   Call settings
                 </Text>
               </Pressable>
 
-              <View className="mx-3.5 my-1 h-px bg-slate-100" />
+              <View
+                style={{ backgroundColor: theme.divider }}
+                className="mx-3.5 my-1 h-px"
+              />
 
               <Pressable
                 onPress={handleSelectHelp}
                 accessibilityRole="button"
                 accessibilityLabel="Help"
-                className="min-h-[50px] flex-row items-center gap-3.5 px-4 py-3 active:bg-[#F1F5F9]"
+                style={({ pressed }) => ({
+                  backgroundColor: pressed ? theme.pressed : 'transparent',
+                })}
+                className="min-h-[50px] flex-row items-center gap-3.5 px-4 py-3"
               >
-                <Info size={20} color={COLORS.textSecondary} />
-                <Text className="text-[15px] font-medium text-[#111827]">
+                <Info size={20} color={theme.textSecondary} />
+                <Text
+                  style={{ color: theme.textPrimary }}
+                  className="text-[15px] font-medium"
+                >
                   Help
                 </Text>
               </Pressable>

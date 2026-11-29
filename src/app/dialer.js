@@ -36,6 +36,8 @@ import {
   resolveFavoriteContacts,
   subscribeFavorites,
 } from '../utils/favoritesStorage';
+import { subscribeAvatarLibrary } from '../utils/avatarLibraryStorage';
+import { DEFAULT_DIALER_SOUND_ID } from '../constants/dialerSounds';
 import { createKeypadSoundController } from '../utils/keypadAudio';
 import {
   getSimStateAsync,
@@ -83,16 +85,21 @@ export default function DialerScreen() {
   const phoneNumberRef = useRef(phoneNumber);
   const hapticsEnabledRef = useRef(preferences.dialerHapticsEnabled !== false);
   const soundEnabledRef = useRef(preferences.dialerSoundEnabled !== false);
+  const soundStyleRef = useRef(
+    preferences.dialerSoundStyle || DEFAULT_DIALER_SOUND_ID
+  );
 
   phoneNumberRef.current = phoneNumber;
   hapticsEnabledRef.current = preferences.dialerHapticsEnabled !== false;
   soundEnabledRef.current = preferences.dialerSoundEnabled !== false;
+  soundStyleRef.current =
+    preferences.dialerSoundStyle || DEFAULT_DIALER_SOUND_ID;
 
   useEffect(() => {
     const controller = createKeypadSoundController();
     soundControllerRef.current = controller;
     if (soundEnabledRef.current) {
-      controller.preload();
+      controller.preload(soundStyleRef.current);
     }
 
     return () => {
@@ -102,10 +109,13 @@ export default function DialerScreen() {
   }, []);
 
   useEffect(() => {
+    soundControllerRef.current?.stop();
     if (preferences.dialerSoundEnabled !== false) {
-      soundControllerRef.current?.preload();
+      soundControllerRef.current?.preload(
+        preferences.dialerSoundStyle || DEFAULT_DIALER_SOUND_ID
+      );
     }
-  }, [preferences.dialerSoundEnabled]);
+  }, [preferences.dialerSoundEnabled, preferences.dialerSoundStyle]);
 
   useEffect(() => {
     if (typeof params.number === 'string' && params.number.length > 0) {
@@ -171,6 +181,10 @@ export default function DialerScreen() {
       setFavoriteState(nextState);
     });
 
+    const unsubscribeAvatarLibrary = subscribeAvatarLibrary(() => {
+      loadContactsAndFavorites(false);
+    });
+
     const appSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         refreshSimState();
@@ -180,6 +194,7 @@ export default function DialerScreen() {
 
     return () => {
       unsubscribeFavorites();
+      unsubscribeAvatarLibrary();
       appSub.remove();
     };
   }, [refreshSimState, loadContactsAndFavorites]);
@@ -226,14 +241,23 @@ export default function DialerScreen() {
   const sims = simState.sims || [];
   const visibleSims = sims.length >= 2 ? sims.slice(0, 2) : sims;
 
+  const handleDigitPressIn = useCallback((digit) => {
+    if (soundEnabledRef.current && /^[0-9*#]$/.test(String(digit))) {
+      soundControllerRef.current?.playKey(digit, soundStyleRef.current);
+    }
+  }, []);
+
   const handleDigitPress = useCallback((digit) => {
     setPhoneNumber((prev) => prev + digit);
 
     if (hapticsEnabledRef.current) {
       Haptics.selectionAsync().catch(() => {});
     }
+  }, []);
+
+  const handleDeletePressIn = useCallback(() => {
     if (soundEnabledRef.current) {
-      soundControllerRef.current?.playKey(digit);
+      soundControllerRef.current?.playDelete(soundStyleRef.current);
     }
   }, []);
 
@@ -243,9 +267,6 @@ export default function DialerScreen() {
     if (hapticsEnabledRef.current) {
       Haptics.selectionAsync().catch(() => {});
     }
-    if (soundEnabledRef.current) {
-      soundControllerRef.current?.playDelete();
-    }
   }, []);
 
   const handleClear = useCallback(() => {
@@ -253,9 +274,6 @@ export default function DialerScreen() {
 
     if (hapticsEnabledRef.current) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
-    if (soundEnabledRef.current) {
-      soundControllerRef.current?.playDelete();
     }
   }, []);
 
@@ -277,9 +295,6 @@ export default function DialerScreen() {
 
       if (hapticsEnabledRef.current) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      }
-      if (soundEnabledRef.current) {
-        soundControllerRef.current?.playCall();
       }
 
       if (sim && typeof sim.subscriptionId === 'number') {
@@ -352,6 +367,9 @@ export default function DialerScreen() {
     ({ item }) => {
       const primaryNumber = item.phones?.[0]?.number || '';
       const initial = (item.name?.charAt(0) || '?').toUpperCase();
+      const avatarSource = item.imageUri
+        ? { uri: item.imageUri }
+        : item.assignedAvatarSource || null;
 
       return (
         <Pressable
@@ -365,9 +383,9 @@ export default function DialerScreen() {
           }`}
         >
           <View className="flex-row items-center gap-2">
-            {item.imageUri ? (
+            {avatarSource ? (
               <Image
-                source={{ uri: item.imageUri }}
+                source={avatarSource}
                 className={`h-9 w-9 overflow-hidden rounded-full border bg-green-100 ${
                   isDark ? 'border-[#3E4250]' : 'border-slate-200'
                 }`}
@@ -435,6 +453,8 @@ export default function DialerScreen() {
       <ContactRow
         contact={item}
         isDark={isDark}
+        accentColor={theme.accent}
+        accentSoft={theme.accentSoft}
         isExactMatch={filterDigitCount > 0 && exactMatch?.id === item.id}
         showSectionHeader={Boolean(item.isGroupStart && filterDigitCount === 0)}
         onPressRow={handleContactRowPress}
@@ -443,6 +463,8 @@ export default function DialerScreen() {
     ),
     [
       isDark,
+      theme.accent,
+      theme.accentSoft,
       filterDigitCount,
       exactMatch?.id,
       handleContactRowPress,
@@ -576,9 +598,12 @@ export default function DialerScreen() {
         phoneNumber={phoneNumber}
         sims={visibleSims}
         isDark={isDark}
+        accentColor={theme.accent}
         isCompactHeight={isCompactHeight}
         onDigitPress={handleDigitPress}
+        onDigitPressIn={handleDigitPressIn}
         onBackspace={handleBackspace}
+        onDeletePressIn={handleDeletePressIn}
         onClear={handleClear}
         onCall={handleKeypadCall}
       />

@@ -4,7 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Phone, Star, Users } from 'lucide-react-native';
 import AppHeader from '../../components/header/AppHeader';
-import { CARD_METRICS, COLORS, FAB_METRICS } from '../../constants/layout';
+import { CARD_METRICS, FAB_METRICS } from '../../constants/layout';
+import { useAppPreferences } from '../../context/AppPreferencesContext';
 import { fetchDeviceContacts } from '../../utils/contactsHelper';
 import {
   isContactFavorite,
@@ -12,11 +13,13 @@ import {
   setContactFavoriteStatus,
   subscribeFavorites,
 } from '../../utils/favoritesStorage';
+import { subscribeAvatarLibrary } from '../../utils/avatarLibraryStorage';
 
 /**
- * Contacts tab backed by Expo SDK 58 Contact API when permission is granted.
+ * Contacts tab backed by Expo SDK 58 Contact API, reactive to theme & accent color.
  */
 export default function ContactsScreen() {
+  const { theme } = useAppPreferences();
   const [contacts, setContacts] = useState([]);
   const [permissionStatus, setPermissionStatus] = useState('undetermined');
   const [favoriteState, setFavoriteState] = useState({ ids: [], unstarredIds: [] });
@@ -38,10 +41,16 @@ export default function ContactsScreen() {
 
   useEffect(() => {
     loadContacts(false);
-    const unsubscribe = subscribeFavorites((nextState) => {
+    const unsubscribeFavorites = subscribeFavorites((nextState) => {
       setFavoriteState(nextState);
     });
-    return unsubscribe;
+    const unsubscribeAvatars = subscribeAvatarLibrary(() => {
+      loadContacts(false);
+    });
+    return () => {
+      unsubscribeFavorites();
+      unsubscribeAvatars();
+    };
   }, [loadContacts]);
 
   useFocusEffect(
@@ -64,24 +73,38 @@ export default function ContactsScreen() {
     FAB_METRICS.size + FAB_METRICS.marginBottomAboveTabs + 24;
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-white">
+    <SafeAreaView
+      edges={['top']}
+      style={{ backgroundColor: theme.background }}
+      className="flex-1"
+    >
       <AppHeader searchQuery={searchQuery} onSearchChange={setSearchQuery} />
 
       {permissionStatus !== 'granted' ? (
         <View className="flex-1 items-center justify-center px-8 pb-28">
-          <View className="mb-5 h-20 w-20 items-center justify-center rounded-2xl bg-green-100">
-            <Users size={36} color={COLORS.accentDark} />
+          <View
+            style={{ backgroundColor: theme.accentSoft }}
+            className="mb-5 h-20 w-20 items-center justify-center rounded-2xl"
+          >
+            <Users size={36} color={theme.accent} />
           </View>
-          <Text className="text-center text-xl font-bold text-[#111827]">
+          <Text
+            style={{ color: theme.textPrimary }}
+            className="text-center text-xl font-bold"
+          >
             Access your contacts
           </Text>
-          <Text className="mt-2.5 text-center text-[15px] leading-6 text-[#64748B]">
+          <Text
+            style={{ color: theme.textSecondary }}
+            className="mt-2.5 text-center text-[15px] leading-6"
+          >
             Allow ZYRO to display your phone contacts for instant calling and
             call notes.
           </Text>
           <Pressable
             onPress={() => loadContacts(true)}
-            className="mt-6 min-h-[50px] items-center justify-center rounded-2xl bg-green-500 px-7 py-3.5 active:bg-green-600"
+            style={{ backgroundColor: theme.accent }}
+            className="mt-6 min-h-[50px] items-center justify-center rounded-2xl px-7 py-3.5 active:opacity-90"
           >
             <Text className="text-[15px] font-bold text-white">
               Allow Contacts Access
@@ -100,7 +123,10 @@ export default function ContactsScreen() {
         >
           {filteredContacts.length === 0 ? (
             <View className="items-center py-12">
-              <Text className="text-[15px] text-[#64748B]">
+              <Text
+                style={{ color: theme.textSecondary }}
+                className="text-[15px]"
+              >
                 {contacts.length === 0
                   ? 'No contacts with phone numbers found.'
                   : 'No matching contacts found.'}
@@ -109,6 +135,11 @@ export default function ContactsScreen() {
           ) : (
             filteredContacts.map((contact) => {
               const primaryNumber = contact.phones[0]?.number || '';
+              const isFav = isContactFavorite(
+                contact.id,
+                contact.isFavourite,
+                favoriteState
+              );
 
               return (
                 <Pressable
@@ -124,23 +155,30 @@ export default function ContactsScreen() {
                       },
                     })
                   }
-                  style={{
+                  style={({ pressed }) => ({
                     minHeight: CARD_METRICS.minHeight,
                     paddingHorizontal: CARD_METRICS.paddingHorizontal,
                     paddingVertical: CARD_METRICS.paddingVertical,
                     borderRadius: CARD_METRICS.borderRadius,
-                  }}
-                  className="flex-row items-center justify-between border border-slate-100 bg-slate-50 active:bg-slate-100"
+                    backgroundColor: pressed ? theme.pressed : theme.surface,
+                    borderColor: theme.divider,
+                  })}
+                  className="flex-row items-center justify-between border"
                 >
                   <View className="flex-1 flex-row items-center gap-3.5 pr-3">
-                    {contact.imageUri ? (
+                    {contact.imageUri || contact.assignedAvatarSource ? (
                       <Image
-                        source={{ uri: contact.imageUri }}
+                        source={
+                          contact.imageUri
+                            ? { uri: contact.imageUri }
+                            : contact.assignedAvatarSource
+                        }
                         style={{
                           width: CARD_METRICS.avatarSize,
                           height: CARD_METRICS.avatarSize,
+                          backgroundColor: theme.accentSoft,
                         }}
-                        className="rounded-full bg-green-100"
+                        className="rounded-full"
                         resizeMode="cover"
                       />
                     ) : (
@@ -148,12 +186,16 @@ export default function ContactsScreen() {
                         style={{
                           width: CARD_METRICS.avatarSize,
                           height: CARD_METRICS.avatarSize,
+                          backgroundColor: theme.accentSoft,
                         }}
-                        className="items-center justify-center rounded-full bg-green-100"
+                        className="items-center justify-center rounded-full"
                       >
                         <Text
-                          style={{ fontSize: CARD_METRICS.avatarFontSize }}
-                          className="font-bold text-green-700"
+                          style={{
+                            fontSize: CARD_METRICS.avatarFontSize,
+                            color: theme.accent,
+                          }}
+                          className="font-bold"
                         >
                           {contact.name.charAt(0).toUpperCase()}
                         </Text>
@@ -163,15 +205,21 @@ export default function ContactsScreen() {
                     <View className="flex-1">
                       <Text
                         numberOfLines={1}
-                        style={{ fontSize: CARD_METRICS.titleSize }}
-                        className="font-semibold text-[#111827]"
+                        style={{
+                          fontSize: CARD_METRICS.titleSize,
+                          color: theme.textPrimary,
+                        }}
+                        className="font-semibold"
                       >
                         {contact.name}
                       </Text>
                       <Text
                         numberOfLines={1}
-                        style={{ fontSize: CARD_METRICS.subtitleSize }}
-                        className="mt-0.5 text-[#64748B]"
+                        style={{
+                          fontSize: CARD_METRICS.subtitleSize,
+                          color: theme.textSecondary,
+                        }}
+                        className="mt-0.5"
                       >
                         {primaryNumber}
                         {contact.phones.length > 1
@@ -183,38 +231,17 @@ export default function ContactsScreen() {
 
                   <View className="flex-row items-center gap-1.5">
                     <Pressable
-                      onPress={() => {
-                        const currentlyFav = isContactFavorite(
-                          contact.id,
-                          contact.isFavourite,
-                          favoriteState
-                        );
-                        setContactFavoriteStatus(contact.id, !currentlyFav);
-                      }}
+                      onPress={() =>
+                        setContactFavoriteStatus(contact.id, !isFav)
+                      }
                       accessibilityRole="button"
                       accessibilityLabel={`Toggle favorite for ${contact.name}`}
-                      className="h-10 w-10 items-center justify-center rounded-full active:bg-amber-50"
+                      className="h-10 w-10 items-center justify-center rounded-full active:opacity-75"
                     >
                       <Star
                         size={19}
-                        color={
-                          isContactFavorite(
-                            contact.id,
-                            contact.isFavourite,
-                            favoriteState
-                          )
-                            ? '#F59E0B'
-                            : '#94A3B8'
-                        }
-                        fill={
-                          isContactFavorite(
-                            contact.id,
-                            contact.isFavourite,
-                            favoriteState
-                          )
-                            ? '#F59E0B'
-                            : 'none'
-                        }
+                        color={isFav ? '#F59E0B' : theme.textSecondary}
+                        fill={isFav ? '#F59E0B' : 'none'}
                       />
                     </Pressable>
 
@@ -230,12 +257,13 @@ export default function ContactsScreen() {
                       style={{
                         width: CARD_METRICS.callButtonSize,
                         height: CARD_METRICS.callButtonSize,
+                        backgroundColor: theme.accentSoft,
                       }}
-                      className="items-center justify-center rounded-full bg-green-50 active:bg-green-100"
+                      className="items-center justify-center rounded-full active:opacity-80"
                     >
                       <Phone
                         size={CARD_METRICS.callIconSize}
-                        color={COLORS.accentDark}
+                        color={theme.accent}
                       />
                     </Pressable>
                   </View>

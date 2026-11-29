@@ -21,6 +21,10 @@ import {
   setContactFavoriteStatus,
   subscribeFavorites,
 } from '../utils/favoritesStorage';
+import {
+  resolveAvatarForContactProfile,
+  subscribeAvatarLibrary,
+} from '../utils/avatarLibraryStorage';
 
 /**
  * Displays saved device contact details, all phone numbers, and dial/edit actions.
@@ -41,12 +45,22 @@ export default function ContactProfileScreen() {
   const [loading, setLoading] = useState(Boolean(contactId));
   const [details, setDetails] = useState(null);
   const [favoriteState, setFavoriteState] = useState({ ids: [], unstarredIds: [] });
+  const [resolvedAvatarSource, setResolvedAvatarSource] = useState(
+    fallbackImageUri ? { uri: fallbackImageUri } : null
+  );
 
   const loadProfile = useCallback(async () => {
     const favState = await loadFavoriteState();
     setFavoriteState(favState);
 
     if (!contactId) {
+      const resolved = await resolveAvatarForContactProfile(
+        '',
+        fallbackImageUri
+      );
+      setResolvedAvatarSource(
+        resolved.uri ? { uri: resolved.uri } : resolved.source
+      );
       setLoading(false);
       return;
     }
@@ -65,20 +79,38 @@ export default function ContactProfileScreen() {
         'isFavourite',
       ]);
       setDetails(data);
+      const realUri = data?.image || data?.thumbnail || fallbackImageUri;
+      const resolved = await resolveAvatarForContactProfile(contactId, realUri);
+      setResolvedAvatarSource(
+        resolved.uri ? { uri: resolved.uri } : resolved.source
+      );
     } catch {
       setDetails(null);
+      const resolved = await resolveAvatarForContactProfile(
+        contactId,
+        fallbackImageUri
+      );
+      setResolvedAvatarSource(
+        resolved.uri ? { uri: resolved.uri } : resolved.source
+      );
     } finally {
       setLoading(false);
     }
-  }, [contactId]);
+  }, [contactId, fallbackImageUri]);
 
   useFocusEffect(
     useCallback(() => {
       loadProfile();
-      const unsubscribe = subscribeFavorites((nextState) => {
+      const unsubscribeFavorites = subscribeFavorites((nextState) => {
         setFavoriteState(nextState);
       });
-      return unsubscribe;
+      const unsubscribeAvatars = subscribeAvatarLibrary(() => {
+        loadProfile();
+      });
+      return () => {
+        unsubscribeFavorites();
+        unsubscribeAvatars();
+      };
     }, [loadProfile])
   );
 
@@ -88,6 +120,9 @@ export default function ContactProfileScreen() {
     fallbackName;
 
   const displayImage = details?.image || details?.thumbnail || fallbackImageUri;
+  const effectiveAvatarSource = displayImage
+    ? { uri: displayImage }
+    : resolvedAvatarSource;
 
   const phones =
     Array.isArray(details?.phones) && details.phones.length > 0
@@ -148,9 +183,9 @@ export default function ContactProfileScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View className="items-center">
-          {displayImage ? (
+          {effectiveAvatarSource ? (
             <Image
-              source={{ uri: displayImage }}
+              source={effectiveAvatarSource}
               className="h-24 w-24 rounded-full bg-green-100"
               resizeMode="cover"
             />

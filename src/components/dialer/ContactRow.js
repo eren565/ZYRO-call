@@ -10,6 +10,8 @@ const ContactRow = React.memo(
   function ContactRow({
     contact,
     isDark,
+    accentColor = '#16A34A',
+    accentSoft = 'rgba(34, 197, 94, 0.14)',
     isExactMatch,
     showSectionHeader,
     onPressRow,
@@ -18,14 +20,16 @@ const ContactRow = React.memo(
     const primaryNumber = contact.phones?.[0]?.number || '';
     const extraCount = (contact.phones?.length || 0) - 1;
     const initial = (contact.name?.charAt(0) || '?').toUpperCase();
+    const avatarSource = contact.imageUri
+      ? { uri: contact.imageUri }
+      : contact.assignedAvatarSource || null;
 
     return (
       <View>
         {showSectionHeader ? (
           <Text
-            className={`px-1 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wider ${
-              isDark ? 'text-green-400' : 'text-green-700'
-            }`}
+            style={{ color: accentColor }}
+            className="px-1 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wider"
           >
             {contact.sectionLetter}
           </Text>
@@ -46,9 +50,9 @@ const ContactRow = React.memo(
           }`}
         >
           <View className="flex-1 flex-row items-center gap-3 pr-2">
-            {contact.imageUri ? (
+            {avatarSource ? (
               <Image
-                source={{ uri: contact.imageUri }}
+                source={avatarSource}
                 className={`h-[42px] w-[42px] overflow-hidden rounded-full border bg-green-100 ${
                   isDark ? 'border-[#3E4250]' : 'border-slate-200'
                 }`}
@@ -56,11 +60,15 @@ const ContactRow = React.memo(
               />
             ) : (
               <View
-                className={`h-[42px] w-[42px] items-center justify-center overflow-hidden rounded-full border bg-green-100 ${
+                style={{ backgroundColor: accentSoft }}
+                className={`h-[42px] w-[42px] items-center justify-center overflow-hidden rounded-full border ${
                   isDark ? 'border-[#3E4250]' : 'border-slate-200'
                 }`}
               >
-                <Text className="text-[15px] font-bold text-green-700">
+                <Text
+                  style={{ color: accentColor }}
+                  className="text-[15px] font-bold"
+                >
                   {initial}
                 </Text>
               </View>
@@ -92,13 +100,10 @@ const ContactRow = React.memo(
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={`Call ${contact.name}`}
-            className={`h-9 w-9 items-center justify-center rounded-full ${
-              isDark
-                ? 'bg-green-500/15 active:bg-green-500/25'
-                : 'bg-green-100 active:bg-green-200'
-            }`}
+            style={{ backgroundColor: accentSoft }}
+            className="h-9 w-9 items-center justify-center rounded-full active:opacity-80"
           >
-            <Phone size={18} color="#16A34A" />
+            <Phone size={18} color={accentColor} />
           </Pressable>
         </Pressable>
       </View>
@@ -108,9 +113,12 @@ const ContactRow = React.memo(
     prev.contact.id === next.contact.id &&
     prev.contact.name === next.contact.name &&
     prev.contact.imageUri === next.contact.imageUri &&
+    prev.contact.assignedAvatarId === next.contact.assignedAvatarId &&
     prev.contact.phones?.[0]?.number === next.contact.phones?.[0]?.number &&
     prev.contact.sectionLetter === next.contact.sectionLetter &&
     prev.isDark === next.isDark &&
+    prev.accentColor === next.accentColor &&
+    prev.accentSoft === next.accentSoft &&
     prev.isExactMatch === next.isExactMatch &&
     prev.showSectionHeader === next.showSectionHeader
 );
