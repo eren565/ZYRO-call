@@ -1,22 +1,29 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   interpolate,
   interpolateColor,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import {
+  ChevronDown,
+  Clock,
   MessageCircle,
   Phone,
   PhoneIncoming,
   PhoneMissed,
   PhoneOutgoing,
+  Star,
+  User,
+  UserPlus,
 } from 'lucide-react-native';
 import {
   COLORS,
@@ -30,6 +37,16 @@ const SPRING_CONFIG = {
   stiffness: 235,
   mass: 0.8,
   overshootClamping: false,
+};
+
+const ACTION_PANEL_HEIGHT = 94;
+const EXPAND_TIMING_OPEN = {
+  duration: 230,
+  easing: Easing.out(Easing.cubic),
+};
+const EXPAND_TIMING_CLOSE = {
+  duration: 185,
+  easing: Easing.inOut(Easing.cubic),
 };
 
 function getCallTypeLabel(type) {
@@ -73,39 +90,67 @@ function CallStatusIcon({ type, accentColor }) {
   return (
     <PhoneIncoming
       size={RECENT_ROW_METRICS.statusIconSize}
-      color={accentColor}
+      color="#38BDF8"
     />
   );
 }
 
 /**
- * Balanced, spacious Recent Calls card with:
- * - Normal state: circular avatar, aligned name + metadata, filled circular blue Message & green Call buttons
- * - Swipe state: card slides over an expanding rounded action panel behind it
- *   - Swipe Right: RED -> GREEN -> Call
- *   - Swipe Left: RED -> PURPLE -> BLUE -> Message
+ * Compact Recent Calls card that expands smoothly downward on tap to reveal
+ * View Contact / Add Contact, Message, History, and Add/Remove Favorites actions,
+ * while retaining optional horizontal swipe-to-Call / swipe-to-Message gestures when collapsed.
  */
 const CallLogRow = React.memo(
   function CallLogRow({
     call,
+    isExpanded = false,
+    isFavorite = false,
     isCardOpen = false,
+    onToggleExpand,
     onSwipeBegin,
     onOpenChange,
     onPressCall,
     onPressMessage,
-    onPressRow,
+    onPressViewContact,
+    onPressAddContact,
+    onPressHistory,
+    onPressToggleFavorite,
   }) {
     const { theme, preferences } = useAppPreferences();
-    const initial = (call.name || '?').trim().charAt(0).toUpperCase();
+    const isDark = theme.isDark;
+    const displayLabel = call.name || call.number || 'Unknown';
+    const initial = displayLabel.trim().charAt(0).toUpperCase() || '?';
     const isMissed = call.type === 'missed';
     const hapticsEnabled = preferences?.dialerHapticsEnabled !== false;
 
+    const lastActionAtRef = useRef(0);
+    const guardAction = useCallback((fn) => {
+      const now = Date.now();
+      if (now - lastActionAtRef.current < 320) return;
+      lastActionAtRef.current = now;
+      fn?.();
+    }, []);
+
+    // Swipe shared values (used while collapsed)
     const translateX = useSharedValue(0);
     const dragStartX = useSharedValue(0);
     const thresholdX = useSharedValue(118);
     const maxDragX = useSharedValue(296);
     const crossedThreshold = useSharedValue(false);
     const hasFired = useSharedValue(false);
+
+    // Expansion shared value (0 = collapsed, 1 = expanded)
+    const expandProgress = useSharedValue(isExpanded ? 1 : 0);
+
+    useEffect(() => {
+      expandProgress.value = withTiming(
+        isExpanded ? 1 : 0,
+        isExpanded ? EXPAND_TIMING_OPEN : EXPAND_TIMING_CLOSE
+      );
+      if (isExpanded && translateX.value !== 0) {
+        translateX.value = withSpring(0, SPRING_CONFIG);
+      }
+    }, [isExpanded, expandProgress, translateX]);
 
     useEffect(() => {
       if (!isCardOpen && translateX.value !== 0) {
@@ -165,6 +210,7 @@ const CallLogRow = React.memo(
     }, [call, onOpenChange, onPressMessage]);
 
     const panGesture = Gesture.Pan()
+      .enabled(!isExpanded)
       .activeOffsetX(RECENT_SWIPE_CONFIG.panActiveOffsetX)
       .failOffsetY(RECENT_SWIPE_CONFIG.panFailOffsetY)
       .onStart(() => {
@@ -223,11 +269,55 @@ const CallLogRow = React.memo(
         }
       });
 
-    const cardAnimatedStyle = useAnimatedStyle(() => ({
+    const inactiveBorder = theme.divider;
+    const activeBorder = '#22D3EE';
+    const inactiveSurface = theme.surface;
+    const expandedSurface = isDark ? '#151C26' : theme.surface;
+
+    const cardContainerAnimatedStyle = useAnimatedStyle(() => ({
       transform: [{ translateX: translateX.value }],
+      borderColor: interpolateColor(
+        expandProgress.value,
+        [0, 1],
+        [inactiveBorder, activeBorder]
+      ),
+      backgroundColor: interpolateColor(
+        expandProgress.value,
+        [0, 1],
+        [inactiveSurface, expandedSurface]
+      ),
+      shadowOpacity: interpolate(expandProgress.value, [0, 1], [0, 0.34]),
+      elevation: interpolate(expandProgress.value, [0, 1], [0, 6]),
     }));
 
-    // Left panel (Swipe Right -> Call): RED -> Intermediate Red -> Intermediate Green -> GREEN
+    const panelContainerAnimatedStyle = useAnimatedStyle(() => ({
+      height: expandProgress.value * ACTION_PANEL_HEIGHT,
+      opacity: interpolate(expandProgress.value, [0.1, 0.85], [0, 1], 'clamp'),
+    }));
+
+    const panelContentAnimatedStyle = useAnimatedStyle(() => ({
+      opacity: interpolate(expandProgress.value, [0.22, 1], [0, 1], 'clamp'),
+      transform: [
+        {
+          translateY: interpolate(
+            expandProgress.value,
+            [0, 1],
+            [-10, 0],
+            'clamp'
+          ),
+        },
+      ],
+    }));
+
+    const chevronAnimatedStyle = useAnimatedStyle(() => ({
+      transform: [
+        {
+          rotate: `${interpolate(expandProgress.value, [0, 1], [0, 180])}deg`,
+        },
+      ],
+    }));
+
+    // Left swipe underlay (Swipe Right -> Call)
     const leftActionStyle = useAnimatedStyle(() => {
       const tx = translateX.value;
       const progress = Math.max(0, Math.min(1, tx / thresholdX.value));
@@ -261,7 +351,7 @@ const CallLogRow = React.memo(
       };
     });
 
-    // Right panel (Swipe Left -> Message): RED -> Pink -> Purple -> Indigo -> BLUE
+    // Right swipe underlay (Swipe Left -> Message)
     const rightActionStyle = useAnimatedStyle(() => {
       const tx = translateX.value;
       const progress = Math.max(0, Math.min(1, -tx / thresholdX.value));
@@ -295,24 +385,14 @@ const CallLogRow = React.memo(
       };
     });
 
-    const handleCardBodyPress = useCallback(() => {
+    const handleCardHeaderPress = useCallback(() => {
       if (isCardOpen) {
         translateX.value = withSpring(0, SPRING_CONFIG);
         onOpenChange?.(call.id, false);
         return;
       }
-      onPressRow?.(call);
-    }, [isCardOpen, translateX, onOpenChange, onPressRow, call]);
-
-    const handleQuickCallPress = useCallback(() => {
-      translateX.value = withSpring(0, SPRING_CONFIG);
-      triggerCallAction();
-    }, [translateX, triggerCallAction]);
-
-    const handleQuickMessagePress = useCallback(() => {
-      translateX.value = withSpring(0, SPRING_CONFIG);
-      triggerMessageAction();
-    }, [translateX, triggerMessageAction]);
+      guardAction(() => onToggleExpand?.(call.id));
+    }, [isCardOpen, translateX, onOpenChange, call.id, guardAction, onToggleExpand]);
 
     // Priority: Real contact photo (avatarUri) > ZYRO avatar (avatarSource) > Fallback avatar > Initial
     const avatarSource = call.avatarUri
@@ -325,6 +405,11 @@ const CallLogRow = React.memo(
 
     const typeLabel = getCallTypeLabel(call.type);
     const avatarRadius = RECENT_ROW_METRICS.avatarSize / 2;
+    const isSavedContact = Boolean(call.isSavedContact);
+
+    const tileBg = isDark ? '#1A2432' : theme.surfaceSecondary;
+    const tileBorder = isDark ? '#2B3B4E' : theme.divider;
+    const tileTextColor = isDark ? '#F1F5F9' : theme.textPrimary;
 
     return (
       <View
@@ -332,7 +417,7 @@ const CallLogRow = React.memo(
         style={{ borderRadius: RECENT_ROW_METRICS.borderRadius }}
         className="relative overflow-hidden"
       >
-        {/* LEFT UNDERLAY: Revealed on Swipe Right (RED -> GREEN Call Action) */}
+        {/* LEFT UNDERLAY: Swipe Right -> Call */}
         <Animated.View
           style={[
             leftActionStyle,
@@ -357,7 +442,7 @@ const CallLogRow = React.memo(
           </Animated.View>
         </Animated.View>
 
-        {/* RIGHT UNDERLAY: Revealed on Swipe Left (RED -> PURPLE -> BLUE Message Action) */}
+        {/* RIGHT UNDERLAY: Swipe Left -> Message */}
         <Animated.View
           style={[
             rightActionStyle,
@@ -382,22 +467,28 @@ const CallLogRow = React.memo(
           </Animated.View>
         </Animated.View>
 
-        {/* FOREGROUND SLIDING CONTACT CARD */}
+        {/* FOREGROUND EXPANDABLE CARD */}
         <GestureDetector gesture={panGesture}>
           <Animated.View
             style={[
-              cardAnimatedStyle,
+              cardContainerAnimatedStyle,
               {
                 zIndex: 2,
-                backgroundColor: theme.surface,
-                borderColor: theme.divider,
                 borderRadius: RECENT_ROW_METRICS.borderRadius,
-                borderWidth: 1,
+                borderWidth: isExpanded ? 1.5 : 1,
+                shadowColor: '#22D3EE',
+                shadowOffset: { width: 0, height: 0 },
+                shadowRadius: 10,
+                overflow: 'hidden',
               },
             ]}
           >
+            {/* COMPACT COLLAPSED / HEADER AREA */}
             <Pressable
-              onPress={handleCardBodyPress}
+              onPress={handleCardHeaderPress}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: isExpanded }}
+              accessibilityLabel={`${displayLabel}, ${typeLabel}. Tap to ${isExpanded ? 'collapse' : 'expand'} actions`}
               className="active:opacity-90"
             >
               <View
@@ -405,21 +496,22 @@ const CallLogRow = React.memo(
                   minHeight: RECENT_ROW_METRICS.minHeight,
                   paddingHorizontal: RECENT_ROW_METRICS.paddingHorizontal,
                   paddingVertical: RECENT_ROW_METRICS.paddingVertical,
-                  borderRadius: RECENT_ROW_METRICS.borderRadius,
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                 }}
               >
-                {/* LEFT + MIDDLE: Circular Avatar & Two-Line Compact Contact Details */}
-                <View className="min-w-0 flex-1 flex-row items-center gap-2.5 pr-1.5">
+                {/* LEFT + MIDDLE: Circular Avatar & Compact Two-Line Info */}
+                <View className="min-w-0 flex-1 flex-row items-center gap-3 pr-2">
                   <View
                     style={{
                       width: RECENT_ROW_METRICS.avatarSize,
                       height: RECENT_ROW_METRICS.avatarSize,
                       borderRadius: avatarRadius,
                       backgroundColor: theme.accentSoft,
-                      borderColor: theme.divider,
+                      borderColor: isExpanded
+                        ? 'rgba(34, 211, 238, 0.55)'
+                        : theme.divider,
                       borderWidth: 1,
                       overflow: 'hidden',
                     }}
@@ -460,12 +552,14 @@ const CallLogRow = React.memo(
                       }}
                       className="font-bold"
                     >
-                      {call.name}
+                      {displayLabel}
                     </Text>
 
-                    {/* Line 2: Call icon + Status + SIM + HD + Time · Duration on ONE line */}
-                    <View className="mt-1 min-w-0 flex-row items-center gap-1">
-                      <CallStatusIcon type={call.type} accentColor={theme.accent} />
+                    <View className="mt-1 min-w-0 flex-row items-center gap-1.5">
+                      <CallStatusIcon
+                        type={call.type}
+                        accentColor={theme.accent}
+                      />
 
                       <Text
                         numberOfLines={1}
@@ -486,7 +580,7 @@ const CallLogRow = React.memo(
                             borderColor: theme.divider,
                             backgroundColor: theme.surfaceSecondary,
                           }}
-                          className="shrink-0 items-center justify-center rounded border px-1"
+                          className="shrink-0 items-center justify-center rounded border px-1.5"
                         >
                           <Text
                             style={{ color: theme.textSecondary }}
@@ -503,7 +597,7 @@ const CallLogRow = React.memo(
                             height: RECENT_ROW_METRICS.badgeHeight,
                             backgroundColor: theme.accentSoft,
                           }}
-                          className="shrink-0 items-center justify-center rounded px-1"
+                          className="shrink-0 items-center justify-center rounded px-1.5"
                         >
                           <Text
                             style={{ color: theme.accent }}
@@ -531,72 +625,211 @@ const CallLogRow = React.memo(
                   </View>
                 </View>
 
-                {/* RIGHT: Filled Circular Message (#0EA5E9) & Call (#16A34A) Buttons */}
-                <View
-                  style={{ gap: RECENT_ROW_METRICS.actionGap }}
-                  className="shrink-0 flex-row items-center"
+                {/* RIGHT: Subtle Expand/Collapse Indicator (No permanent Call/Message buttons) */}
+                <Animated.View
+                  style={[
+                    chevronAnimatedStyle,
+                    {
+                      width: 28,
+                      height: 28,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
+                  ]}
                 >
-                  <Pressable
-                    onPress={handleQuickMessagePress}
-                    hitSlop={4}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Message ${call.name}`}
-                    className="active:opacity-80"
-                  >
-                    <View
-                      style={{
-                        width: RECENT_ROW_METRICS.actionButtonSize,
-                        height: RECENT_ROW_METRICS.actionButtonSize,
-                        borderRadius: RECENT_ROW_METRICS.actionButtonSize / 2,
-                        backgroundColor: '#0EA5E9',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <MessageCircle
-                        size={RECENT_ROW_METRICS.callIconSize}
-                        color="#FFFFFF"
-                        strokeWidth={2.2}
-                      />
-                    </View>
-                  </Pressable>
-
-                  <Pressable
-                    onPress={handleQuickCallPress}
-                    hitSlop={4}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Call ${call.name}`}
-                    className="active:opacity-80"
-                  >
-                    <View
-                      style={{
-                        width: RECENT_ROW_METRICS.actionButtonSize,
-                        height: RECENT_ROW_METRICS.actionButtonSize,
-                        borderRadius: RECENT_ROW_METRICS.actionButtonSize / 2,
-                        backgroundColor: '#16A34A',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <Phone
-                        size={RECENT_ROW_METRICS.callIconSize}
-                        color="#FFFFFF"
-                        strokeWidth={2.2}
-                      />
-                    </View>
-                  </Pressable>
-                </View>
+                  <ChevronDown
+                    size={18}
+                    color={isExpanded ? '#38BDF8' : theme.textSecondary}
+                    strokeWidth={2.2}
+                  />
+                </Animated.View>
               </View>
             </Pressable>
+
+            {/* EXPANDABLE IN-CARD ACTION PANEL (4 EQUAL-WIDTH BUTTONS) */}
+            <Animated.View
+              style={[panelContainerAnimatedStyle, { overflow: 'hidden' }]}
+              pointerEvents={isExpanded ? 'auto' : 'none'}
+            >
+              <View
+                style={{
+                  height: 1,
+                  marginHorizontal: RECENT_ROW_METRICS.paddingHorizontal,
+                  backgroundColor: isDark
+                    ? 'rgba(56, 189, 248, 0.16)'
+                    : theme.divider,
+                }}
+              />
+
+              <Animated.View
+                style={[
+                  panelContentAnimatedStyle,
+                  {
+                    flexDirection: 'row',
+                    gap: 7,
+                    paddingHorizontal: RECENT_ROW_METRICS.paddingHorizontal,
+                    paddingTop: 10,
+                    paddingBottom: 11,
+                    height: ACTION_PANEL_HEIGHT - 1,
+                  },
+                ]}
+              >
+                {/* Option 1: View Contact (Saved) OR Add Contact (Unknown) */}
+                <Pressable
+                  onPress={(e) => {
+                    e?.stopPropagation?.();
+                    guardAction(() =>
+                      isSavedContact
+                        ? onPressViewContact?.(call)
+                        : onPressAddContact?.(call)
+                    );
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isSavedContact ? 'View Contact' : 'Add Contact'
+                  }
+                  style={{
+                    flex: 1,
+                    backgroundColor: tileBg,
+                    borderWidth: 1,
+                    borderColor: tileBorder,
+                    borderRadius: 14,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 4,
+                    gap: 5,
+                  }}
+                  className="active:opacity-80"
+                >
+                  {isSavedContact ? (
+                    <User size={19} color="#38BDF8" strokeWidth={2.1} />
+                  ) : (
+                    <UserPlus size={19} color="#38BDF8" strokeWidth={2.1} />
+                  )}
+                  <Text
+                    numberOfLines={2}
+                    style={{ color: tileTextColor }}
+                    className="text-center text-[10.5px] font-semibold leading-[13px]"
+                  >
+                    {isSavedContact ? 'View Contact' : 'Add Contact'}
+                  </Text>
+                </Pressable>
+
+                {/* Option 2: Message */}
+                <Pressable
+                  onPress={(e) => {
+                    e?.stopPropagation?.();
+                    guardAction(() => onPressMessage?.(call));
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Message"
+                  style={{
+                    flex: 1,
+                    backgroundColor: tileBg,
+                    borderWidth: 1,
+                    borderColor: tileBorder,
+                    borderRadius: 14,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 4,
+                    gap: 5,
+                  }}
+                  className="active:opacity-80"
+                >
+                  <MessageCircle size={19} color="#22D3EE" strokeWidth={2.1} />
+                  <Text
+                    numberOfLines={2}
+                    style={{ color: tileTextColor }}
+                    className="text-center text-[10.5px] font-semibold leading-[13px]"
+                  >
+                    Message
+                  </Text>
+                </Pressable>
+
+                {/* Option 3: History */}
+                <Pressable
+                  onPress={(e) => {
+                    e?.stopPropagation?.();
+                    guardAction(() => onPressHistory?.(call));
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="History"
+                  style={{
+                    flex: 1,
+                    backgroundColor: tileBg,
+                    borderWidth: 1,
+                    borderColor: tileBorder,
+                    borderRadius: 14,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 4,
+                    gap: 5,
+                  }}
+                  className="active:opacity-80"
+                >
+                  <Clock size={19} color="#38BDF8" strokeWidth={2.1} />
+                  <Text
+                    numberOfLines={2}
+                    style={{ color: tileTextColor }}
+                    className="text-center text-[10.5px] font-semibold leading-[13px]"
+                  >
+                    History
+                  </Text>
+                </Pressable>
+
+                {/* Option 4: Add to Favorites / Remove from Favorites */}
+                <Pressable
+                  onPress={(e) => {
+                    e?.stopPropagation?.();
+                    guardAction(() => onPressToggleFavorite?.(call));
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isFavorite ? 'Remove from Favorites' : 'Add to Favorites'
+                  }
+                  style={{
+                    flex: 1,
+                    backgroundColor: tileBg,
+                    borderWidth: 1,
+                    borderColor: isFavorite
+                      ? 'rgba(245, 158, 11, 0.55)'
+                      : tileBorder,
+                    borderRadius: 14,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 4,
+                    gap: 5,
+                  }}
+                  className="active:opacity-80"
+                >
+                  <Star
+                    size={19}
+                    color={isFavorite ? '#F59E0B' : '#38BDF8'}
+                    fill={isFavorite ? '#F59E0B' : 'none'}
+                    strokeWidth={2.1}
+                  />
+                  <Text
+                    numberOfLines={2}
+                    style={{ color: tileTextColor }}
+                    className="text-center text-[10px] font-semibold leading-[12.5px]"
+                  >
+                    {isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+                  </Text>
+                </Pressable>
+              </Animated.View>
+            </Animated.View>
           </Animated.View>
         </GestureDetector>
       </View>
     );
   },
   (prev, next) =>
+    prev.isExpanded === next.isExpanded &&
+    prev.isFavorite === next.isFavorite &&
     prev.isCardOpen === next.isCardOpen &&
     prev.call.id === next.call.id &&
     prev.call.contactId === next.call.contactId &&
+    prev.call.isSavedContact === next.call.isSavedContact &&
     prev.call.name === next.call.name &&
     prev.call.number === next.call.number &&
     prev.call.type === next.call.type &&

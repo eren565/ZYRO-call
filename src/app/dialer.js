@@ -40,11 +40,11 @@ import {
 } from '../utils/favoritesStorage';
 import { safePush } from '../utils/navigation';
 import { DEFAULT_DIALER_SOUND_ID } from '../constants/dialerSounds';
+import { launchZyroCall } from '../utils/callLauncher';
 import { createKeypadSoundController } from '../utils/keypadAudio';
 import {
   getSimStateAsync,
-  placeCallWithSimAsync,
-  requestSimPermissionsAsync,
+  isNativeCallLogAvailable,
 } from '../../modules/zyro-sim-manager';
 
 const FAVORITES_SEPARATOR = () => <View className="w-2.5" />;
@@ -306,17 +306,8 @@ export default function DialerScreen() {
     }
   }, []);
 
-  const openSystemDialer = useCallback((sanitizedNumber) => {
-    Linking.openURL(`tel:${sanitizedNumber}`).catch(() => {
-      Alert.alert(
-        'Cannot Open Dialer',
-        'Unable to hand off this number to the Android phone app.'
-      );
-    });
-  }, []);
-
   const handleCall = useCallback(
-    async (sim = null, overrideNumber = null) => {
+    (sim = null, overrideNumber = null) => {
       const rawTarget =
         overrideNumber !== null ? overrideNumber : phoneNumberRef.current;
       const sanitized = (rawTarget || '').replace(/[^\d+*#]/g, '');
@@ -326,31 +317,25 @@ export default function DialerScreen() {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       }
 
-      if (sim && typeof sim.subscriptionId === 'number') {
-        const result = await placeCallWithSimAsync(
-          sanitized,
-          sim.subscriptionId
-        );
-        if (result.initiated) {
-          return;
-        }
+      const demoMode = !isNativeCallLogAvailable();
+      const matched =
+        exactMatch || matchContactsForQuery(contacts, sanitized).exactMatch;
 
-        if (result.reason === 'call-permission-denied') {
-          const perm = await requestSimPermissionsAsync();
-          await refreshSimState();
-          if (perm?.granted) {
-            const retry = await placeCallWithSimAsync(
-              sanitized,
-              sim.subscriptionId
-            );
-            if (retry.initiated) return;
-          }
-        }
-      }
-
-      openSystemDialer(sanitized);
+      launchZyroCall({
+        number: sanitized,
+        contactId: matched?.id || '',
+        name: matched?.name || '',
+        imageUri: matched?.imageUri || '',
+        simSlot: sim?.slotNumber || 1,
+        subscriptionId:
+          sim && typeof sim.subscriptionId === 'number'
+            ? sim.subscriptionId
+            : null,
+        demoMode,
+        mode: 'outgoing',
+      });
     },
-    [refreshSimState, openSystemDialer]
+    [contacts, exactMatch]
   );
 
   const handleKeypadCall = useCallback(

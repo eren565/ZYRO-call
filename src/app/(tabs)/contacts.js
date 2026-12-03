@@ -1,214 +1,143 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Platform, Pressable, Text, View } from 'react-native';
-import { Image } from 'expo-image';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Linking,
+  Modal,
+  Pressable,
+  SectionList,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
-import { Phone, Plus, Star, Users } from 'lucide-react-native';
+import { MessageCircle, Phone, Users, X } from 'lucide-react-native';
+import AlphabetSlider from '../../components/contacts/AlphabetSlider';
+import SwipeableContactRow from '../../components/contacts/SwipeableContactRow';
 import AppHeader from '../../components/header/AppHeader';
-import { CARD_METRICS, FAB_METRICS } from '../../constants/layout';
+import { FAB_METRICS, RECENT_ROW_METRICS } from '../../constants/layout';
 import { useAppPreferences } from '../../context/AppPreferencesContext';
+import { launchZyroCall } from '../../utils/callLauncher';
 import {
+  findContactProfileRecord,
+  getCachedAllContactProfiles,
+  loadAllContactProfiles,
+  subscribeContactProfilePrefs,
+} from '../../utils/contactProfileStorage';
+import {
+  buildAlphabeticalContactSections,
   fetchDeviceContacts,
   getCachedDeviceContactsSnapshot,
   subscribeContactsCache,
 } from '../../utils/contactsHelper';
-import {
-  getCachedFavoriteState,
-  isContactFavorite,
-  loadFavoriteState,
-  setContactFavoriteStatus,
-  subscribeFavorites,
-} from '../../utils/favoritesStorage';
 import { safePush } from '../../utils/navigation';
+import {
+  getSimStateAsync,
+  isNativeCallLogAvailable,
+} from '../../../modules/zyro-sim-manager';
 
-const ContactRowSeparator = () => <View style={{ height: CARD_METRICS.gap }} />;
+const SECTION_HEADER_HEIGHT = 34;
 
-const ContactTabRow = React.memo(
-  function ContactTabRow({
-    contact,
-    isFav,
-    theme,
-    onPressProfile,
-    onToggleFavorite,
-    onPressCall,
-  }) {
-    const primaryNumber = contact.phones[0]?.number || '';
-    const avatarSource = contact.imageUri
-      ? { uri: contact.imageUri }
-      : contact.assignedAvatarSource || null;
-
-    return (
-      <Pressable
-        onPress={() => onPressProfile(contact)}
-        style={({ pressed }) => ({
-          minHeight: CARD_METRICS.minHeight,
-          paddingHorizontal: CARD_METRICS.paddingHorizontal,
-          paddingVertical: CARD_METRICS.paddingVertical,
-          borderRadius: CARD_METRICS.borderRadius,
-          backgroundColor: pressed ? theme.pressed : theme.surface,
-          borderColor: theme.divider,
-        })}
-        className="flex-row items-center justify-between border"
-      >
-        <View className="flex-1 flex-row items-center gap-3.5 pr-3">
-          {avatarSource ? (
-            <Image
-              source={avatarSource}
-              recyclingKey={String(contact.id)}
-              cachePolicy="memory-disk"
-              contentFit="cover"
-              style={{
-                width: CARD_METRICS.avatarSize,
-                height: CARD_METRICS.avatarSize,
-                borderRadius: CARD_METRICS.avatarSize / 2,
-                backgroundColor: theme.accentSoft,
-              }}
-            />
-          ) : (
-            <View
-              style={{
-                width: CARD_METRICS.avatarSize,
-                height: CARD_METRICS.avatarSize,
-                backgroundColor: theme.accentSoft,
-              }}
-              className="items-center justify-center rounded-full"
-            >
-              <Text
-                style={{
-                  fontSize: CARD_METRICS.avatarFontSize,
-                  color: theme.accent,
-                }}
-                className="font-bold"
-              >
-                {contact.name.charAt(0).toUpperCase()}
-              </Text>
-            </View>
-          )}
-
-          <View className="flex-1">
-            <Text
-              numberOfLines={1}
-              style={{
-                fontSize: CARD_METRICS.titleSize,
-                color: theme.textPrimary,
-              }}
-              className="font-semibold"
-            >
-              {contact.name}
-            </Text>
-            <Text
-              numberOfLines={1}
-              style={{
-                fontSize: CARD_METRICS.subtitleSize,
-                color: theme.textSecondary,
-              }}
-              className="mt-0.5"
-            >
-              {primaryNumber}
-              {contact.phones.length > 1
-                ? ` (+${contact.phones.length - 1})`
-                : ''}
-            </Text>
-          </View>
-        </View>
-
-        <View className="flex-row items-center gap-1.5">
-          <Pressable
-            onPress={() => onToggleFavorite(contact.id, !isFav)}
-            accessibilityRole="button"
-            accessibilityLabel={`Toggle favorite for ${contact.name}`}
-            className="h-10 w-10 items-center justify-center rounded-full active:opacity-75"
-          >
-            <Star
-              size={19}
-              color={isFav ? '#F59E0B' : theme.textSecondary}
-              fill={isFav ? '#F59E0B' : 'none'}
-            />
-          </Pressable>
-
-          <Pressable
-            onPress={() => onPressCall(primaryNumber)}
-            accessibilityRole="button"
-            accessibilityLabel={`Call ${contact.name}`}
-            style={{
-              width: CARD_METRICS.callButtonSize,
-              height: CARD_METRICS.callButtonSize,
-              backgroundColor: theme.accentSoft,
-            }}
-            className="items-center justify-center rounded-full active:opacity-80"
-          >
-            <Phone size={CARD_METRICS.callIconSize} color={theme.accent} />
-          </Pressable>
-        </View>
-      </Pressable>
-    );
-  },
-  (prev, next) =>
-    prev.contact.id === next.contact.id &&
-    prev.contact.name === next.contact.name &&
-    prev.contact.imageUri === next.contact.imageUri &&
-    prev.contact.assignedAvatarId === next.contact.assignedAvatarId &&
-    prev.contact.phones[0]?.number === next.contact.phones[0]?.number &&
-    prev.contact.phones.length === next.contact.phones.length &&
-    prev.isFav === next.isFav &&
-    prev.theme === next.theme
+const ContactRowSeparator = () => (
+  <View style={{ height: RECENT_ROW_METRICS.cardGap }} />
 );
 
 /**
- * Contacts tab backed by Expo SDK 58 Contact API, reactive to theme & accent color.
+ * Contacts tab backed by real Android device contacts (Expo Contacts),
+ * featuring A-Z alphabetical sections, continuous finger-drag AlphabetSlider,
+ * and left-swipe Call / Message actions preserving Recent Calls card styling.
  */
 export default function ContactsScreen() {
-  const { theme } = useAppPreferences();
+  const { theme, preferences } = useAppPreferences();
+  const isDemoMode = !isNativeCallLogAvailable();
+  const hapticsEnabled = preferences?.dialerHapticsEnabled !== false;
+
   const initialContactsSnapshot = getCachedDeviceContactsSnapshot();
   const [contacts, setContacts] = useState(initialContactsSnapshot.contacts);
   const [permissionStatus, setPermissionStatus] = useState(
     initialContactsSnapshot.status
   );
-  const [favoriteState, setFavoriteState] = useState(getCachedFavoriteState);
+  const [contactsHydrated, setContactsHydrated] = useState(
+    Boolean(initialContactsSnapshot.hydrated)
+  );
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeLetter, setActiveLetter] = useState(null);
+  const [activeSwipeId, setActiveSwipeId] = useState(null);
+  const [simList, setSimList] = useState([]);
+  const [profileStore, setProfileStore] = useState(getCachedAllContactProfiles);
+  const [numberPickerState, setNumberPickerState] = useState({
+    visible: false,
+    action: 'call',
+    contact: null,
+  });
+
+  const sectionListRef = useRef(null);
+  const manualScrollLockUntilRef = useRef(0);
+  const pendingJumpTargetRef = useRef(null);
 
   const loadContacts = useCallback(async (requestIfNeeded = false) => {
     try {
-      const [result, favState] = await Promise.all([
-        fetchDeviceContacts(requestIfNeeded),
-        loadFavoriteState(),
-      ]);
-      setPermissionStatus(result.status);
-      setContacts(result.contacts);
-      setFavoriteState(favState);
+      const result = await fetchDeviceContacts(requestIfNeeded);
+      setPermissionStatus((prev) =>
+        prev === result.status ? prev : result.status
+      );
+      setContacts((prev) => (prev === result.contacts ? prev : result.contacts));
+      setContactsHydrated(true);
     } catch {
       setPermissionStatus('denied');
+      setContactsHydrated(true);
     }
   }, []);
 
   useEffect(() => {
-    const unsubscribeFavorites = subscribeFavorites((nextState) => {
-      setFavoriteState(nextState);
-    });
     const unsubscribeContacts = subscribeContactsCache((snapshot) => {
-      setPermissionStatus(snapshot.status);
-      setContacts(snapshot.contacts);
+      setPermissionStatus((prev) =>
+        prev === snapshot.status ? prev : snapshot.status
+      );
+      setContacts((prev) =>
+        prev === snapshot.contacts ? prev : snapshot.contacts
+      );
+      if (snapshot.hydrated) {
+        setContactsHydrated(true);
+      }
+    });
+    const unsubscribeProfiles = subscribeContactProfilePrefs((store) => {
+      setProfileStore(store);
     });
     return () => {
-      unsubscribeFavorites();
       unsubscribeContacts();
+      unsubscribeProfiles();
     };
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      Promise.all([fetchDeviceContacts(false), loadFavoriteState()])
-        .then(([result, favState]) => {
+      Promise.all([
+        fetchDeviceContacts(false),
+        loadAllContactProfiles(),
+        getSimStateAsync(),
+      ])
+        .then(([contactsRes, profiles, simState]) => {
           if (!active) return;
-          setPermissionStatus(result.status);
-          setContacts((prev) =>
-            prev === result.contacts ? prev : result.contacts
+          setPermissionStatus((prev) =>
+            prev === contactsRes.status ? prev : contactsRes.status
           );
-          setFavoriteState((prev) => (prev === favState ? prev : favState));
+          setContacts((prev) =>
+            prev === contactsRes.contacts ? prev : contactsRes.contacts
+          );
+          setContactsHydrated(true);
+          if (profiles) {
+            setProfileStore(profiles);
+          }
+          if (Array.isArray(simState?.sims)) {
+            setSimList(simState.sims);
+          }
         })
         .catch(() => {
-          if (active) setPermissionStatus('denied');
+          if (active) {
+            setPermissionStatus('denied');
+            setContactsHydrated(true);
+          }
         });
       return () => {
         active = false;
@@ -216,20 +145,285 @@ export default function ContactsScreen() {
     }, [])
   );
 
-  const filteredContacts = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
-    if (!normalizedQuery) return contacts;
-    return contacts.filter((contact) => {
-      const nameMatch = contact.name.toLowerCase().includes(normalizedQuery);
-      if (nameMatch) return true;
-      return contact.phones.some((p) =>
-        p.number.toLowerCase().includes(normalizedQuery)
+  const { sections, availableLetters, sectionIndexByLetter } = useMemo(
+    () => buildAlphabeticalContactSections(contacts, searchQuery),
+    [contacts, searchQuery]
+  );
+
+  const { flatLayouts, sectionOffsets } = useMemo(() => {
+    const layouts = [];
+    const offsets = [];
+    let offset = 0;
+
+    for (const section of sections) {
+      offsets.push(offset);
+
+      layouts.push({
+        offset,
+        length: SECTION_HEADER_HEIGHT,
+        index: layouts.length,
+      });
+      offset += SECTION_HEADER_HEIGHT;
+
+      const count = section.data.length;
+      for (let j = 0; j < count; j++) {
+        const len =
+          RECENT_ROW_METRICS.minHeight +
+          (j < count - 1 ? RECENT_ROW_METRICS.cardGap : 0);
+        layouts.push({ offset, length: len, index: layouts.length });
+        offset += len;
+      }
+
+      layouts.push({ offset, length: 0, index: layouts.length });
+    }
+
+    return { flatLayouts: layouts, sectionOffsets: offsets };
+  }, [sections]);
+
+  useEffect(() => {
+    if (sections.length === 0) {
+      setActiveLetter(null);
+      return;
+    }
+    setActiveLetter((prev) =>
+      prev && availableLetters.has(prev) ? prev : sections[0].title
+    );
+  }, [sections, availableLetters]);
+
+  const getItemLayout = useCallback(
+    (_data, index) => flatLayouts[index] || { length: 0, offset: 0, index },
+    [flatLayouts]
+  );
+
+  const handleListScroll = useCallback(
+    (event) => {
+      if (Date.now() < manualScrollLockUntilRef.current) return;
+      if (sections.length === 0) return;
+
+      const scrollY = Math.max(0, event?.nativeEvent?.contentOffset?.y || 0);
+      const probeY = scrollY + SECTION_HEADER_HEIGHT;
+
+      let lo = 0;
+      let hi = sectionOffsets.length - 1;
+      let foundIdx = 0;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (sectionOffsets[mid] <= probeY) {
+          foundIdx = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+
+      const nextLetter = sections[foundIdx]?.title;
+      if (nextLetter) {
+        setActiveLetter((prev) => (prev === nextLetter ? prev : nextLetter));
+      }
+    },
+    [sections, sectionOffsets]
+  );
+
+  const handleSelectIndexLetter = useCallback(
+    (letter, { animated = true } = {}) => {
+      const sectionIndex = sectionIndexByLetter.get(letter);
+      if (sectionIndex === undefined) return;
+
+      if (activeSwipeId !== null) {
+        setActiveSwipeId(null);
+      }
+
+      manualScrollLockUntilRef.current = Date.now() + (animated ? 480 : 120);
+      setActiveLetter((prev) => (prev === letter ? prev : letter));
+
+      const offsetY = sectionOffsets[sectionIndex] || 0;
+      pendingJumpTargetRef.current = { sectionIndex, offsetY };
+
+      if (!animated) {
+        const scrollResponder = sectionListRef.current?.getScrollResponder?.();
+        if (scrollResponder?.scrollTo) {
+          scrollResponder.scrollTo({ y: offsetY, animated: false });
+          return;
+        }
+      }
+
+      sectionListRef.current?.scrollToLocation({
+        sectionIndex,
+        itemIndex: 0,
+        animated: Boolean(animated),
+        viewPosition: 0,
+      });
+    },
+    [activeSwipeId, sectionIndexByLetter, sectionOffsets]
+  );
+
+  const handleScrollToIndexFailed = useCallback(() => {
+    const pending = pendingJumpTargetRef.current;
+    if (!pending) return;
+
+    const { sectionIndex, offsetY } = pending;
+    const scrollResponder = sectionListRef.current?.getScrollResponder?.();
+    if (scrollResponder?.scrollTo) {
+      scrollResponder.scrollTo({ y: offsetY, animated: false });
+    }
+
+    setTimeout(() => {
+      sectionListRef.current?.scrollToLocation({
+        sectionIndex,
+        itemIndex: 0,
+        animated: false,
+        viewPosition: 0,
+      });
+    }, 50);
+  }, []);
+
+  const executeCallWithNumber = useCallback(
+    (contact, rawNumber) => {
+      const clean = String(rawNumber || '').replace(/[^\d+*#]/g, '');
+      if (!clean) {
+        Alert.alert('Cannot Call', 'This contact has no valid phone number.');
+        return;
+      }
+
+      const { record } = findContactProfileRecord(
+        {
+          contactId: contact?.id || '',
+          number: rawNumber,
+          phones: contact?.phones || [],
+        },
+        profileStore
       );
+
+      let chosenSim = null;
+      if (simList.length > 0) {
+        if (record?.preferredSimSubscriptionId !== null && record?.preferredSimSubscriptionId !== undefined) {
+          chosenSim = simList.find(
+            (s) => s.subscriptionId === record.preferredSimSubscriptionId
+          );
+        }
+        if (!chosenSim) {
+          chosenSim = simList[0];
+        }
+      }
+
+      launchZyroCall({
+        number: rawNumber,
+        contactId: contact?.id || '',
+        name: contact?.name || rawNumber,
+        imageUri: contact?.imageUri || '',
+        simSlot: chosenSim?.slotNumber || 1,
+        subscriptionId:
+          chosenSim && typeof chosenSim.subscriptionId === 'number'
+            ? chosenSim.subscriptionId
+            : null,
+        demoMode: isDemoMode,
+        mode: 'outgoing',
+      });
+    },
+    [isDemoMode, profileStore, simList]
+  );
+
+  const executeMessageWithNumber = useCallback(
+    async (contact, rawNumber) => {
+      const clean = String(rawNumber || '').replace(/[^\d+*#]/g, '');
+      if (!clean) {
+        Alert.alert('Cannot Message', 'This contact has no valid phone number.');
+        return;
+      }
+
+      if (isDemoMode) {
+        Alert.alert(
+          'Demo Mode Message',
+          `Simulated SMS draft for ${contact?.name || clean} (${rawNumber || clean}) without sending automatically.`
+        );
+        return;
+      }
+
+      try {
+        await Linking.openURL(`sms:${clean}`);
+      } catch {
+        try {
+          await Linking.openURL(`smsto:${clean}`);
+        } catch {
+          Alert.alert(
+            'Messaging Unavailable',
+            `No SMS app is available to open a message draft for ${contact?.name || clean} (${rawNumber || clean}).`
+          );
+        }
+      }
+    },
+    [isDemoMode]
+  );
+
+  const handlePressCall = useCallback(
+    (contact) => {
+      const phones = contact?.phones || [];
+      if (phones.length === 0) {
+        Alert.alert('No Phone Number', 'This contact has no saved phone number.');
+        return;
+      }
+      if (phones.length === 1) {
+        executeCallWithNumber(contact, phones[0].number);
+        return;
+      }
+      setNumberPickerState({
+        visible: true,
+        action: 'call',
+        contact,
+      });
+    },
+    [executeCallWithNumber]
+  );
+
+  const handlePressMessage = useCallback(
+    (contact) => {
+      const phones = contact?.phones || [];
+      if (phones.length === 0) {
+        Alert.alert('No Phone Number', 'This contact has no saved phone number.');
+        return;
+      }
+      if (phones.length === 1) {
+        executeMessageWithNumber(contact, phones[0].number);
+        return;
+      }
+      setNumberPickerState({
+        visible: true,
+        action: 'message',
+        contact,
+      });
+    },
+    [executeMessageWithNumber]
+  );
+
+  const handlePickNumber = useCallback(
+    (phoneItem) => {
+      const { action, contact } = numberPickerState;
+      setNumberPickerState({ visible: false, action: 'call', contact: null });
+      if (!contact || !phoneItem?.number) return;
+
+      if (action === 'message') {
+        executeMessageWithNumber(contact, phoneItem.number);
+      } else {
+        executeCallWithNumber(contact, phoneItem.number);
+      }
+    },
+    [numberPickerState, executeCallWithNumber, executeMessageWithNumber]
+  );
+
+  const handleSwipeBegin = useCallback((contactId) => {
+    setActiveSwipeId((prev) => (prev && prev !== contactId ? null : prev));
+  }, []);
+
+  const handleSwipeOpenChange = useCallback((contactId, open) => {
+    setActiveSwipeId((prev) => {
+      if (open) return contactId;
+      return prev === contactId ? null : prev;
     });
-  }, [contacts, searchQuery]);
+  }, []);
 
   const handlePressProfile = useCallback((contact) => {
-    const primaryNumber = contact.phones[0]?.number || '';
+    const primaryNumber = contact.phones?.[0]?.number || '';
+    setActiveSwipeId(null);
     safePush({
       pathname: '/contact-profile',
       params: {
@@ -241,47 +435,60 @@ export default function ContactsScreen() {
     });
   }, []);
 
-  const handleToggleFavorite = useCallback((contactId, nextFav) => {
-    setContactFavoriteStatus(contactId, nextFav);
-  }, []);
+  const keyExtractor = useCallback(
+    (item, index) => String(item.id || `${item.name}_${index}`),
+    []
+  );
 
-  const handlePressCall = useCallback((primaryNumber) => {
-    safePush({
-      pathname: '/dialer',
-      params: { number: primaryNumber },
-    });
-  }, []);
-
-  const handleOpenAddContact = useCallback(() => {
-    safePush('/add-contact');
-  }, []);
-
-  const keyExtractor = useCallback((item) => item.id, []);
+  const renderSectionHeader = useCallback(
+    ({ section: { title } }) => (
+      <View
+        style={{
+          height: SECTION_HEADER_HEIGHT,
+          paddingTop: 6,
+          paddingBottom: 2,
+          paddingHorizontal: 6,
+          justifyContent: 'center',
+        }}
+      >
+        <Text
+          style={{
+            fontSize: 12.5,
+            fontWeight: '700',
+            letterSpacing: 0.6,
+            color: theme.accent,
+          }}
+        >
+          {title}
+        </Text>
+      </View>
+    ),
+    [theme.accent]
+  );
 
   const renderContactItem = useCallback(
-    ({ item }) => {
-      const isFav = isContactFavorite(
-        item.id,
-        item.isFavourite,
-        favoriteState
-      );
-      return (
-        <ContactTabRow
-          contact={item}
-          isFav={isFav}
-          theme={theme}
-          onPressProfile={handlePressProfile}
-          onToggleFavorite={handleToggleFavorite}
-          onPressCall={handlePressCall}
-        />
-      );
-    },
+    ({ item }) => (
+      <SwipeableContactRow
+        contact={item}
+        theme={theme}
+        isOpen={activeSwipeId === item.id}
+        hapticsEnabled={hapticsEnabled}
+        onSwipeBegin={handleSwipeBegin}
+        onOpenChange={handleSwipeOpenChange}
+        onPressProfile={handlePressProfile}
+        onPressCall={handlePressCall}
+        onPressMessage={handlePressMessage}
+      />
+    ),
     [
-      favoriteState,
       theme,
+      activeSwipeId,
+      hapticsEnabled,
+      handleSwipeBegin,
+      handleSwipeOpenChange,
       handlePressProfile,
-      handleToggleFavorite,
       handlePressCall,
+      handlePressMessage,
     ]
   );
 
@@ -289,17 +496,25 @@ export default function ContactsScreen() {
     () => (
       <View className="items-center py-12">
         <Text style={{ color: theme.textSecondary }} className="text-[15px]">
-          {contacts.length === 0
-            ? 'No contacts with phone numbers found.'
-            : 'No matching contacts found.'}
+          {!contactsHydrated && contacts.length === 0
+            ? 'Loading contacts...'
+            : contacts.length === 0
+              ? 'No contacts with phone numbers found.'
+              : 'No matching contacts found.'}
         </Text>
       </View>
     ),
-    [theme.textSecondary, contacts.length]
+    [theme.textSecondary, contactsHydrated, contacts.length]
   );
 
   const scrollBottomSpace =
     FAB_METRICS.size + FAB_METRICS.marginBottomAboveTabs + 24;
+  const indexBarBottomSpace =
+    FAB_METRICS.size + FAB_METRICS.marginBottomAboveTabs + 8;
+
+  const pickerContact = numberPickerState.contact;
+  const pickerActionLabel =
+    numberPickerState.action === 'message' ? 'Message' : 'Call';
 
   return (
     <SafeAreaView
@@ -308,21 +523,6 @@ export default function ContactsScreen() {
       className="flex-1"
     >
       <AppHeader searchQuery={searchQuery} onSearchChange={setSearchQuery} />
-
-      {permissionStatus === 'granted' ? (
-        <View className="flex-row justify-end px-4 pt-2.5">
-          <Pressable
-            onPress={handleOpenAddContact}
-            style={{ backgroundColor: theme.accentSoft }}
-            className="flex-row items-center gap-1.5 rounded-full px-3.5 py-2 active:opacity-80"
-          >
-            <Plus size={16} color={theme.accent} />
-            <Text style={{ color: theme.accent }} className="text-xs font-bold">
-              Add Contact
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
 
       {permissionStatus !== 'granted' ? (
         <View className="flex-1 items-center justify-center px-8 pb-28">
@@ -356,25 +556,158 @@ export default function ContactsScreen() {
           </Pressable>
         </View>
       ) : (
-        <FlatList
-          data={filteredContacts}
-          keyExtractor={keyExtractor}
-          renderItem={renderContactItem}
-          ItemSeparatorComponent={ContactRowSeparator}
-          ListEmptyComponent={renderEmptyComponent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          initialNumToRender={12}
-          maxToRenderPerBatch={10}
-          windowSize={7}
-          removeClippedSubviews={Platform.OS === 'android'}
-          contentContainerStyle={{
-            paddingHorizontal: 16,
-            paddingTop: 14,
-            paddingBottom: scrollBottomSpace,
-          }}
-        />
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <SectionList
+              ref={sectionListRef}
+              sections={sections}
+              keyExtractor={keyExtractor}
+              renderSectionHeader={renderSectionHeader}
+              renderItem={renderContactItem}
+              ItemSeparatorComponent={ContactRowSeparator}
+              ListEmptyComponent={renderEmptyComponent}
+              stickySectionHeadersEnabled={false}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              initialNumToRender={14}
+              maxToRenderPerBatch={12}
+              windowSize={9}
+              removeClippedSubviews={false}
+              getItemLayout={getItemLayout}
+              onScroll={handleListScroll}
+              scrollEventThrottle={16}
+              onScrollBeginDrag={() => {
+                if (activeSwipeId !== null) setActiveSwipeId(null);
+              }}
+              onScrollToIndexFailed={handleScrollToIndexFailed}
+              contentContainerStyle={{
+                paddingLeft: RECENT_ROW_METRICS.listHorizontalMargin,
+                paddingRight: 4,
+                paddingTop: 4,
+                paddingBottom: scrollBottomSpace,
+              }}
+            />
+          </View>
+
+          {sections.length > 0 ? (
+            <AlphabetSlider
+              activeLetter={activeLetter}
+              availableLetters={availableLetters}
+              theme={theme}
+              bottomOffset={indexBarBottomSpace}
+              hapticsEnabled={hapticsEnabled}
+              onSelectLetter={handleSelectIndexLetter}
+            />
+          ) : null}
+        </View>
       )}
+
+      <Modal
+        visible={numberPickerState.visible}
+        transparent
+        animationType="fade"
+        onRequestClose={() =>
+          setNumberPickerState({ visible: false, action: 'call', contact: null })
+        }
+      >
+        <Pressable
+          onPress={() =>
+            setNumberPickerState({ visible: false, action: 'call', contact: null })
+          }
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(6, 10, 16, 0.72)',
+            justifyContent: 'center',
+            paddingHorizontal: 24,
+          }}
+        >
+          <Pressable
+            onPress={(e) => e?.stopPropagation?.()}
+            style={{
+              backgroundColor: theme.surface,
+              borderColor: theme.divider,
+              borderWidth: 1,
+              borderRadius: 22,
+              padding: 18,
+            }}
+          >
+            <View className="mb-3 flex-row items-center justify-between">
+              <View className="flex-1 pr-2">
+                <Text
+                  numberOfLines={1}
+                  style={{ color: theme.textPrimary }}
+                  className="text-base font-bold"
+                >
+                  {pickerActionLabel} {pickerContact?.name || 'Contact'}
+                </Text>
+                <Text
+                  style={{ color: theme.textSecondary }}
+                  className="mt-0.5 text-xs"
+                >
+                  Choose a phone number
+                </Text>
+              </View>
+              <Pressable
+                onPress={() =>
+                  setNumberPickerState({
+                    visible: false,
+                    action: 'call',
+                    contact: null,
+                  })
+                }
+                hitSlop={8}
+                className="h-8 w-8 items-center justify-center rounded-full"
+                style={{ backgroundColor: theme.surfaceSecondary }}
+              >
+                <X size={16} color={theme.textSecondary} />
+              </Pressable>
+            </View>
+
+            <View className="gap-2">
+              {(pickerContact?.phones || []).map((phoneItem, idx) => (
+                <Pressable
+                  key={phoneItem.id || `${phoneItem.number}_${idx}`}
+                  onPress={() => handlePickNumber(phoneItem)}
+                  style={{
+                    backgroundColor: theme.background,
+                    borderColor: theme.divider,
+                    borderWidth: 1,
+                    borderRadius: 14,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                  }}
+                  className="flex-row items-center justify-between active:opacity-80"
+                >
+                  <View className="flex-1 pr-3">
+                    <Text
+                      style={{ color: theme.textPrimary }}
+                      className="text-sm font-bold"
+                    >
+                      {phoneItem.number}
+                    </Text>
+                    <Text
+                      style={{ color: theme.textSecondary }}
+                      className="mt-0.5 text-[11px] capitalize"
+                    >
+                      {phoneItem.label || 'mobile'}
+                    </Text>
+                  </View>
+                  <View
+                    style={{ backgroundColor: theme.accentSoft }}
+                    className="h-9 w-9 items-center justify-center rounded-full"
+                  >
+                    {numberPickerState.action === 'message' ? (
+                      <MessageCircle size={17} color={theme.accent} />
+                    ) : (
+                      <Phone size={17} color={theme.accent} />
+                    )}
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }

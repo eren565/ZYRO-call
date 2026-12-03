@@ -18,6 +18,7 @@ const DEFAULT_PROFILE_RECORD = {
   blocked: false,
   note: '',
   ringtoneId: 'default',
+  numberKeys: [],
 };
 
 let cachedStore = null;
@@ -73,6 +74,13 @@ function normalizeRecord(raw) {
       CONTACT_RINGTONES.some((r) => r.id === raw.ringtoneId)
         ? raw.ringtoneId
         : 'default',
+    numberKeys: Array.isArray(raw.numberKeys)
+      ? Array.from(
+          new Set(
+            raw.numberKeys.filter((k) => typeof k === 'string' && k.length > 0)
+          )
+        )
+      : [],
   };
 }
 
@@ -105,6 +113,60 @@ async function loadAllProfileRecords() {
     });
 
   return inFlightStorePromise;
+}
+
+export function getCachedAllContactProfiles() {
+  return cachedStore || {};
+}
+
+export async function loadAllContactProfiles() {
+  return loadAllProfileRecords();
+}
+
+/**
+ * Matches a contact's profile preferences stably by contactId first, then by normalized phone number.
+ */
+export function findContactProfileRecord(
+  { contactId = '', number = '', phones = [] } = {},
+  store = cachedStore || {}
+) {
+  if (!store || typeof store !== 'object') {
+    return { storageKey: buildContactProfileStorageKey(contactId, number), record: { ...DEFAULT_PROFILE_RECORD } };
+  }
+
+  if (contactId && typeof contactId === 'string' && contactId.trim()) {
+    const idKey = `id:${contactId.trim()}`;
+    if (store[idKey]) {
+      return { storageKey: idKey, record: store[idKey] };
+    }
+  }
+
+  const candidateKeys = new Set();
+  for (const raw of [number, ...(phones || []).map((p) => p?.number)]) {
+    if (!raw) continue;
+    const { digits, localDigits } = normalizePhone(raw);
+    const k = localDigits || digits;
+    if (k) candidateKeys.add(k);
+  }
+
+  for (const key of candidateKeys) {
+    const numKey = `num:${key}`;
+    if (store[numKey]) {
+      return { storageKey: numKey, record: store[numKey] };
+    }
+  }
+
+  for (const [entryKey, record] of Object.entries(store)) {
+    if (!record || !Array.isArray(record.numberKeys)) continue;
+    if (record.numberKeys.some((nk) => candidateKeys.has(nk))) {
+      return { storageKey: entryKey, record };
+    }
+  }
+
+  return {
+    storageKey: buildContactProfileStorageKey(contactId, number || phones?.[0]?.number || ''),
+    record: { ...DEFAULT_PROFILE_RECORD },
+  };
 }
 
 export function getCachedContactProfilePrefs(storageKey) {

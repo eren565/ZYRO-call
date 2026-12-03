@@ -81,26 +81,62 @@ subscribeAvatarLibrary(async () => {
 /**
  * Normalizes a phone number into raw digits and a country-code / trunk-prefix
  * trimmed form (e.g. +91 98765 43210 -> digits: "919876543210", localDigits: "9876543210").
+ * Never treats a bare country calling code like "+91" alone as a complete subscriber number.
  */
 export function normalizePhone(raw) {
   if (!raw || typeof raw !== 'string') {
-    return { digits: '', localDigits: '' };
+    return { digits: '', localDigits: '', isCountryCodeOnly: false, isCompleteNumber: false };
   }
   const trimmed = raw.trim();
   const digits = trimmed.replace(/\D/g, '');
   if (!digits) {
-    return { digits: '', localDigits: '' };
+    return { digits: '', localDigits: '', isCountryCodeOnly: false, isCompleteNumber: false };
+  }
+  // Treat bare international calling codes like "+91" as incomplete prefixes, not full phone numbers.
+  if (trimmed.startsWith('+') && digits.length <= 3) {
+    return { digits, localDigits: '', isCountryCodeOnly: true, isCompleteNumber: false };
   }
   if (digits.length > 10) {
-    return { digits, localDigits: digits.slice(-10) };
+    return {
+      digits,
+      localDigits: digits.slice(-10),
+      isCountryCodeOnly: false,
+      isCompleteNumber: true,
+    };
   }
   if (trimmed.startsWith('+') && digits.startsWith('91') && digits.length > 2) {
-    return { digits, localDigits: digits.slice(2) };
+    const localDigits = digits.slice(2);
+    return {
+      digits,
+      localDigits,
+      isCountryCodeOnly: false,
+      isCompleteNumber: localDigits.length >= 4,
+    };
   }
   if (digits.length > 1 && digits.startsWith('0')) {
-    return { digits, localDigits: digits.replace(/^0+/, '') || digits };
+    const localDigits = digits.replace(/^0+/, '') || digits;
+    return {
+      digits,
+      localDigits,
+      isCountryCodeOnly: false,
+      isCompleteNumber: localDigits.length >= 4,
+    };
   }
-  return { digits, localDigits: digits };
+  return {
+    digits,
+    localDigits: digits,
+    isCountryCodeOnly: false,
+    isCompleteNumber: digits.length >= 4,
+  };
+}
+
+/**
+ * Returns true only when input represents an actual subscriber phone number rather than empty text
+ * or a standalone country calling code such as "+91".
+ */
+export function isCompletePhoneNumber(raw) {
+  const res = normalizePhone(raw);
+  return Boolean(res.isCompleteNumber && !res.isCountryCodeOnly);
 }
 
 /**
@@ -174,8 +210,8 @@ export async function fetchDeviceContacts(
       for (const phone of rawPhones) {
         const rawNum = (phone?.number || '').trim();
         if (!rawNum) continue;
-        const { digits, localDigits } = normalizePhone(rawNum);
-        if (!digits) continue;
+        const { digits, localDigits, isCountryCodeOnly } = normalizePhone(rawNum);
+        if (!digits || isCountryCodeOnly || !localDigits) continue;
         const dedupeKey = localDigits || digits;
         if (seenNumbers.has(dedupeKey)) continue;
         seenNumbers.add(dedupeKey);
@@ -244,9 +280,11 @@ export async function fetchDeviceContacts(
  */
 export function matchContactsForQuery(contacts, numberQuery, nameFilter = '') {
   const trimmedName = (nameFilter || '').trim().toLowerCase();
-  const { digits: qDigits, localDigits: qLocal } = normalizePhone(
-    numberQuery || ''
-  );
+  const {
+    digits: qDigits,
+    localDigits: qLocal,
+    isCountryCodeOnly: qIsCountryCodeOnly,
+  } = normalizePhone(numberQuery || '');
 
   if (!qDigits && !trimmedName) {
     return {
@@ -280,8 +318,9 @@ export function matchContactsForQuery(contacts, numberQuery, nameFilter = '') {
 
     for (const phone of contact.phones) {
       const isExact =
-        phone.digits === qDigits ||
-        (qLocal.length >= 7 && phone.localDigits === qLocal);
+        !qIsCountryCodeOnly &&
+        (phone.digits === qDigits ||
+          (qLocal.length >= 7 && phone.localDigits === qLocal));
 
       if (isExact) {
         matchedPhones.push(phone);
@@ -426,4 +465,118 @@ export function buildSortedContactList(
       isGroupStart,
     };
   });
+}
+
+export const CONTACT_ALPHABET_INDEX = [
+  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
+  'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
+  '#',
+];
+
+/**
+ * Resolves the nearest available section letter starting at index in CONTACT_ALPHABET_INDEX.
+ * Handles missing letters gracefully when dragging or jumping along the A-Z index.
+ */
+export function resolveNearestAvailableSectionLetter(targetIndex, availableLetters) {
+  if (!availableLetters || availableLetters.size === 0) return null;
+  const clamped = Math.max(
+    0,
+    Math.min(CONTACT_ALPHABET_INDEX.length - 1, Math.round(targetIndex))
+  );
+  const exact = CONTACT_ALPHABET_INDEX[clamped];
+  if (availableLetters.has(exact)) return exact;
+
+  for (let delta = 1; delta < CONTACT_ALPHABET_INDEX.length; delta++) {
+    const down = clamped + delta;
+    if (down < CONTACT_ALPHABET_INDEX.length) {
+      const candidate = CONTACT_ALPHABET_INDEX[down];
+      if (availableLetters.has(candidate)) return candidate;
+    }
+    const up = clamped - delta;
+    if (up >= 0) {
+      const candidate = CONTACT_ALPHABET_INDEX[up];
+      if (availableLetters.has(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * Returns the alphabetical section key ('A'..'Z' or '#') for a contact display name.
+ */
+export function getContactSectionLetter(name) {
+  const firstChar = (name || '').trim().charAt(0).toUpperCase();
+  return /^[A-Z]$/.test(firstChar) ? firstChar : '#';
+}
+
+/**
+ * Filters contacts by display name or phone digits, sorts A-Z with '#' last
+ * (deterministically breaking ties on duplicate names), and builds non-empty SectionList sections.
+ */
+export function buildAlphabeticalContactSections(contacts, searchQuery = '') {
+  const trimmed = (searchQuery || '').trim();
+  const lowerQuery = trimmed.toLowerCase();
+  const { digits: qDigits, localDigits: qLocal } = normalizePhone(trimmed);
+
+  const buckets = new Map();
+  for (const letter of CONTACT_ALPHABET_INDEX) {
+    buckets.set(letter, []);
+  }
+
+  for (const contact of contacts || []) {
+    if (!contact?.id) continue;
+
+    if (trimmed) {
+      const nameMatches = (contact.name || '').toLowerCase().includes(lowerQuery);
+      const phoneMatches = (contact.phones || []).some((phone) => {
+        if ((phone.number || '').toLowerCase().includes(lowerQuery)) return true;
+        if (qDigits && (phone.digits || '').includes(qDigits)) return true;
+        if (qLocal && (phone.localDigits || '').includes(qLocal)) return true;
+        return false;
+      });
+      if (!nameMatches && !phoneMatches) continue;
+    }
+
+    const letter = getContactSectionLetter(contact.name);
+    buckets.get(letter).push(contact);
+  }
+
+  const sections = [];
+  const availableLetters = new Set();
+  const sectionIndexByLetter = new Map();
+  let totalContacts = 0;
+
+  for (const letter of CONTACT_ALPHABET_INDEX) {
+    const items = buckets.get(letter);
+    if (!items || items.length === 0) continue;
+
+    items.sort((a, b) => {
+      const nameCmp = (a.name || '').localeCompare(b.name || '', undefined, {
+        sensitivity: 'base',
+      });
+      if (nameCmp !== 0) return nameCmp;
+
+      const numA = a.phones?.[0]?.number || '';
+      const numB = b.phones?.[0]?.number || '';
+      const numCmp = numA.localeCompare(numB);
+      if (numCmp !== 0) return numCmp;
+
+      return String(a.id).localeCompare(String(b.id));
+    });
+
+    sectionIndexByLetter.set(letter, sections.length);
+    availableLetters.add(letter);
+    sections.push({
+      title: letter,
+      data: items,
+    });
+    totalContacts += items.length;
+  }
+
+  return {
+    sections,
+    availableLetters,
+    sectionIndexByLetter,
+    totalContacts,
+  };
 }

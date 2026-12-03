@@ -40,6 +40,7 @@ const AppHeader = React.memo(function AppHeader({
   const insets = useSafeAreaInsets();
   const { theme } = useAppPreferences();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarMounted, setSidebarMounted] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [dropdownMounted, setDropdownMounted] = useState(false);
   const [internalQuery, setInternalQuery] = useState('');
@@ -129,11 +130,16 @@ const AppHeader = React.memo(function AppHeader({
     dropdownAnimRef.current?.stop();
     setDropdownOpen(false);
     setDropdownMounted(false);
+    setSidebarMounted(true);
     setSidebarOpen(true);
   }, []);
 
   const handleCloseSidebar = useCallback(() => {
     setSidebarOpen(false);
+  }, []);
+
+  const handleSidebarCloseComplete = useCallback(() => {
+    setSidebarMounted(false);
   }, []);
 
   const handleToggleDropdown = useCallback(() => {
@@ -359,11 +365,14 @@ const AppHeader = React.memo(function AppHeader({
         </Modal>
       ) : null}
 
-      {/* Left slide-in navigation sidebar */}
-      <AppSidebar
-        visible={sidebarOpen}
-        onClose={handleCloseSidebar}
-      />
+      {/* Left slide-in navigation sidebar - mounted only while open/animating closed */}
+      {sidebarMounted ? (
+        <AppSidebar
+          visible={sidebarOpen}
+          onClose={handleCloseSidebar}
+          onCloseComplete={handleSidebarCloseComplete}
+        />
+      ) : null}
     </>
   );
 });

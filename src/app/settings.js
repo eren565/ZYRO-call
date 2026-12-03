@@ -2,13 +2,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
-import { Check, Volume2 } from 'lucide-react-native';
+import { Check, Image as ImageIcon, Trash2, Volume2 } from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
+import CallBackgroundSurface from '../components/profile/CallBackgroundSurface';
+import ProfileBackgroundMediaModal from '../components/profile/ProfileBackgroundMediaModal';
 import {
   DEFAULT_DIALER_SOUND_ID,
   DIALER_SOUND_STYLES,
 } from '../constants/dialerSounds';
 import { useAppPreferences } from '../context/AppPreferencesContext';
+import { cleanupReplacedBackgroundUriAsync } from '../utils/callBackgroundSystem';
 import { createKeypadSoundController } from '../utils/keypadAudio';
 
 /**
@@ -17,11 +20,28 @@ import { createKeypadSoundController } from '../utils/keypadAudio';
 export default function SettingsScreen() {
   const { preferences, theme, updatePreferences } = useAppPreferences();
   const [autoNotesPrompt, setAutoNotesPrompt] = useState(true);
+  const [bgModalOpen, setBgModalOpen] = useState(false);
   const previewControllerRef = useRef(null);
   const version = Constants.expoConfig?.version || '1.0.0';
   const soundEnabled = preferences.dialerSoundEnabled !== false;
   const selectedSoundId =
     preferences.dialerSoundStyle || DEFAULT_DIALER_SOUND_ID;
+  const globalBg = preferences.globalCallBackground || null;
+
+  const handleApplyGlobalBg = useCallback(
+    async (media) => {
+      const prevUri = preferences.globalCallBackground?.uri;
+      updatePreferences({ globalCallBackground: media });
+      await cleanupReplacedBackgroundUriAsync(prevUri, media?.uri);
+    },
+    [preferences.globalCallBackground?.uri, updatePreferences]
+  );
+
+  const handleRemoveGlobalBg = useCallback(async () => {
+    const prevUri = preferences.globalCallBackground?.uri;
+    updatePreferences({ globalCallBackground: null });
+    await cleanupReplacedBackgroundUriAsync(prevUri, null);
+  }, [preferences.globalCallBackground?.uri, updatePreferences]);
 
   useEffect(() => {
     const controller = createKeypadSoundController();
@@ -63,6 +83,91 @@ export default function SettingsScreen() {
         contentContainerStyle={{ gap: 12, paddingVertical: 16 }}
         showsVerticalScrollIndicator={false}
       >
+        {/* Global Call & Profile Background */}
+        <View
+          style={{
+            backgroundColor: theme.surface,
+            borderColor: theme.divider,
+          }}
+          className="rounded-2xl border p-4"
+        >
+          <View className="flex-row items-center justify-between gap-2">
+            <View className="flex-1">
+              <Text
+                style={{ color: theme.textPrimary }}
+                className="text-base font-semibold"
+              >
+                Global Call & Profile Background
+              </Text>
+              <Text
+                style={{ color: theme.textSecondary }}
+                className="mt-0.5 text-xs leading-4"
+              >
+                Used on profiles and calls unless a contact has an individual override
+              </Text>
+            </View>
+            <View
+              style={{ backgroundColor: theme.accentSoft }}
+              className="rounded-full px-2.5 py-1"
+            >
+              <Text style={{ color: theme.accent }} className="text-[11px] font-bold">
+                {globalBg
+                  ? globalBg.type === 'video'
+                    ? 'Global Video'
+                    : 'Global Image'
+                  : 'Default'}
+              </Text>
+            </View>
+          </View>
+
+          <View
+            style={{
+              height: 112,
+              borderRadius: 14,
+              overflow: 'hidden',
+              marginTop: 12,
+              borderWidth: 1,
+              borderColor: theme.divider,
+            }}
+          >
+            <CallBackgroundSurface
+              background={
+                globalBg || { source: 'default', type: 'default', uri: null }
+              }
+              isFocused={!bgModalOpen}
+              variant="hero"
+              onMediaError={handleRemoveGlobalBg}
+            />
+          </View>
+
+          <View className="mt-3 flex-row gap-2.5">
+            <Pressable
+              onPress={() => setBgModalOpen(true)}
+              style={{ backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }}
+              className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border py-2.5 active:opacity-80"
+            >
+              <ImageIcon size={16} color={theme.accent} />
+              <Text style={{ color: theme.accent }} className="text-xs font-bold">
+                {globalBg ? 'Change Image / Video' : 'Choose Image / Video'}
+              </Text>
+            </Pressable>
+
+            {globalBg ? (
+              <Pressable
+                onPress={handleRemoveGlobalBg}
+                style={{
+                  backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                  borderColor: 'rgba(239, 68, 68, 0.4)',
+                }}
+                className="flex-row items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 active:opacity-80"
+              >
+                <Trash2 size={15} color="#EF4444" />
+                <Text className="text-xs font-bold text-red-400">Remove</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+
         <View
           style={{
             backgroundColor: theme.surface,
@@ -276,6 +381,15 @@ export default function SettingsScreen() {
           </View>
         </View>
       </ScrollView>
+
+      <ProfileBackgroundMediaModal
+        visible={bgModalOpen}
+        mode="global"
+        currentBackground={globalBg}
+        onApply={handleApplyGlobalBg}
+        onRemove={handleRemoveGlobalBg}
+        onClose={() => setBgModalOpen(false)}
+      />
     </SafeAreaView>
   );
 }

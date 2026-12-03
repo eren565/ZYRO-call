@@ -1,8 +1,15 @@
 import React, { useCallback, useMemo } from 'react';
 import { Pressable, View } from 'react-native';
-import { Tabs } from 'expo-router';
+import { Tabs, usePathname, useSegments } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Clock, FileText, Grip, Star, Users } from 'lucide-react-native';
+import {
+  Clock,
+  FileText,
+  Grip,
+  Star,
+  UserRoundPlus,
+  Users,
+} from 'lucide-react-native';
 import { FAB_METRICS, TAB_BAR_METRICS } from '../../constants/layout';
 import { useAppPreferences } from '../../context/AppPreferencesContext';
 import { safePush } from '../../utils/navigation';
@@ -13,6 +20,11 @@ import { safePush } from '../../utils/navigation';
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const { theme } = useAppPreferences();
+  const pathname = usePathname();
+  const segments = useSegments();
+  const isContactsTab =
+    pathname === '/contacts' || segments[segments.length - 1] === 'contacts';
+
   const bottomPadding = Math.max(insets.bottom, 10);
   const tabBarHeight = TAB_BAR_METRICS.baseHeight + bottomPadding - 8;
 
@@ -20,6 +32,7 @@ export default function TabsLayout() {
     () => ({
       headerShown: false,
       animation: 'none',
+      lazy: false,
       freezeOnBlur: true,
       sceneStyle: { backgroundColor: theme.background },
       tabBarActiveTintColor: theme.accent,
@@ -49,6 +62,10 @@ export default function TabsLayout() {
 
   const handleOpenDialer = useCallback(() => {
     safePush('/dialer');
+  }, []);
+
+  const handleOpenAddContact = useCallback(() => {
+    safePush('/add-contact');
   }, []);
 
   return (
@@ -93,9 +110,9 @@ export default function TabsLayout() {
       </Tabs>
 
       <Pressable
-        onPress={handleOpenDialer}
+        onPress={isContactsTab ? handleOpenAddContact : handleOpenDialer}
         accessibilityRole="button"
-        accessibilityLabel="Open Dialer"
+        accessibilityLabel={isContactsTab ? 'Add Contact' : 'Open Dialer'}
         style={{
           width: FAB_METRICS.size,
           height: FAB_METRICS.size,
@@ -106,7 +123,11 @@ export default function TabsLayout() {
         }}
         className="absolute items-center justify-center rounded-full shadow-lg active:opacity-90"
       >
-        <Grip size={FAB_METRICS.iconSize} color="#FFFFFF" />
+        {isContactsTab ? (
+          <UserRoundPlus size={FAB_METRICS.iconSize} color="#FFFFFF" />
+        ) : (
+          <Grip size={FAB_METRICS.iconSize} color="#FFFFFF" />
+        )}
       </Pressable>
     </View>
   );

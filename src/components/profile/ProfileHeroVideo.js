@@ -61,7 +61,7 @@ export default function ProfileHeroVideo({
   return (
     <VideoView
       player={player}
-      style={style}
+      style={[{ width: '100%', height: '100%' }, style]}
       contentFit="cover"
       surfaceType="textureView"
       nativeControls={false}

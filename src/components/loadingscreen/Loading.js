@@ -18,6 +18,8 @@ export default function Loading({
   const scale = useRef(new Animated.Value(0.5)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const hasCalledComplete = useRef(false);
+  const onAnimationCompleteRef = useRef(onAnimationComplete);
+  onAnimationCompleteRef.current = onAnimationComplete;
 
   // Keep padding on narrow screens while preserving exact aspect ratio
   const maxWidth = Math.max(viewportWidth - 64, 140);
@@ -26,7 +28,7 @@ export default function Loading({
   const fittedHeight = Math.round(logoHeight * fitRatio);
 
   useEffect(() => {
-    Animated.parallel([
+    const anim = Animated.parallel([
       Animated.spring(scale, {
         toValue: 1,
         damping: 14,
@@ -39,13 +41,19 @@ export default function Loading({
         duration: 240,
         useNativeDriver: true,
       }),
-    ]).start(() => {
-      if (!hasCalledComplete.current) {
+    ]);
+
+    anim.start(({ finished }) => {
+      if (finished && !hasCalledComplete.current) {
         hasCalledComplete.current = true;
-        onAnimationComplete?.();
+        onAnimationCompleteRef.current?.();
       }
     });
-  }, [opacity, scale, onAnimationComplete]);
+
+    return () => {
+      anim.stop();
+    };
+  }, [opacity, scale]);
 
   return (
     <View
@@ -69,6 +77,7 @@ export default function Loading({
       >
         <Image
           source={logoSource}
+          fadeDuration={0}
           style={{
             width: fittedWidth,
             height: fittedHeight,

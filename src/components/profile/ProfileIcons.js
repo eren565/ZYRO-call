@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, {
   Circle,
   Defs,
@@ -141,27 +141,52 @@ export function DefaultHeroScenicBackdrop() {
 }
 
 /**
- * Vertical dark scrim blending any image or video background cleanly into the lower charcoal surface.
+ * Pure native translucent overlay blending any image or video background cleanly
+ * into the lower charcoal surface without SVG gradient ID collisions or video occlusion.
  */
 export function HeroBottomFadeOverlay() {
   return (
-    <Svg
-      width="100%"
-      height="100%"
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
-      style={StyleSheet.absoluteFillObject}
-      pointerEvents="none"
-    >
-      <Defs>
-        <LinearGradient id="heroScrim" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0%" stopColor="#080E16" stopOpacity="0.48" />
-          <Stop offset="34%" stopColor="#080E16" stopOpacity="0.16" />
-          <Stop offset="68%" stopColor="#091018" stopOpacity="0.62" />
-          <Stop offset="100%" stopColor="#091018" stopOpacity="1" />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100" height="100" fill="url(#heroScrim)" />
-    </Svg>
+    <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+      <View
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: '28%',
+          backgroundColor: 'rgba(8, 14, 22, 0.34)',
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: '38%',
+          backgroundColor: 'rgba(9, 16, 24, 0.35)',
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: '20%',
+          backgroundColor: 'rgba(9, 16, 24, 0.72)',
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 18,
+          backgroundColor: '#091018',
+        }}
+      />
+    </View>
   );
 }

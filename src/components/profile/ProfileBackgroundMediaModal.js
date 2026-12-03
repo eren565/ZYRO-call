@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,30 +12,40 @@ import * as ImagePicker from 'expo-image-picker';
 import { Check, Eye, Film, Image as ImageIcon, Trash2, X } from 'lucide-react-native';
 import ProfileHeroVideo from './ProfileHeroVideo';
 import { DefaultHeroScenicBackdrop } from './ProfileIcons';
+import { persistCallBackgroundMediaAsync } from '../../utils/callBackgroundSystem';
 
 /**
- * Media selection modal opened from the upper-right Image+Camera icon on Contact Profile.
- * Supports Choose Image, Choose Video, Live Preview, Apply Background, and Remove Background.
+ * Shared media selection modal triggered by Contact Profile's upper-right Image+Camera icon
+ * or Settings/Customize Call's Global Background control.
+ * Supports Choose Image, Choose Video, live Preview, Apply Background, and Remove Background.
  */
 export default function ProfileBackgroundMediaModal({
   visible,
+  mode = 'individual', // 'individual' | 'global'
   contactName,
+  storageIdentifier = 'contact',
   currentBackground,
+  effectiveBackground = null,
   onApply,
   onRemove,
   onClose,
 }) {
-  const [draftMedia, setDraftMedia] = useState(currentBackground || null);
+  const isGlobal = mode === 'global';
+  const [draftMedia, setDraftMedia] = useState(
+    currentBackground || effectiveBackground || null
+  );
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
+  const wasVisibleRef = useRef(false);
 
   useEffect(() => {
-    if (visible) {
-      setDraftMedia(currentBackground || null);
+    if (visible && !wasVisibleRef.current) {
+      setDraftMedia(currentBackground || effectiveBackground || null);
       setPreviewExpanded(false);
     }
-  }, [visible, currentBackground]);
+    wasVisibleRef.current = visible;
+  }, [visible, currentBackground, effectiveBackground]);
 
   const pickFromGallery = async (mediaKind) => {
     if (picking) return;
@@ -84,7 +94,12 @@ export default function ProfileBackgroundMediaModal({
     if (!draftMedia || saving) return;
     setSaving(true);
     try {
-      await onApply?.(draftMedia);
+      const persistedMedia = await persistCallBackgroundMediaAsync(
+        draftMedia,
+        isGlobal ? 'global' : 'contact',
+        isGlobal ? 'global' : storageIdentifier
+      );
+      await onApply?.(persistedMedia || draftMedia);
       onClose?.();
     } finally {
       setSaving(false);
@@ -103,9 +118,19 @@ export default function ProfileBackgroundMediaModal({
     }
   };
 
-  const hasChanges =
-    (draftMedia?.uri || '') !== (currentBackground?.uri || '') ||
-    (draftMedia?.type || '') !== (currentBackground?.type || '');
+  const baselineBackground = currentBackground || effectiveBackground || null;
+  const hasDraftSelection =
+    Boolean(draftMedia?.uri) &&
+    ((draftMedia?.uri || '') !== (currentBackground?.uri || '') ||
+      (draftMedia?.type || '') !== (currentBackground?.type || ''));
+  const hasDifferentFromBaseline =
+    (draftMedia?.uri || '') !== (baselineBackground?.uri || '') ||
+    (draftMedia?.type || '') !== (baselineBackground?.type || '');
+  const canApply = Boolean(draftMedia) && (hasDifferentFromBaseline || hasDraftSelection);
+
+  if (!visible) {
+    return null;
+  }
 
   return (
     <Modal
@@ -145,10 +170,16 @@ export default function ProfileBackgroundMediaModal({
           <View className="flex-row items-center justify-between pb-3.5">
             <View className="flex-1 pr-3">
               <Text className="text-base font-bold text-white">
-                Contact Background
+                {isGlobal ? 'Global Call & Profile Background' : 'Contact Background'}
               </Text>
               <Text numberOfLines={1} className="mt-0.5 text-xs text-slate-400">
-                Customize backdrop for {contactName || 'this contact'}
+                {isGlobal
+                  ? 'Default media for calls & profiles without overrides'
+                  : currentBackground
+                    ? `Individual override for ${contactName || 'this contact'}`
+                    : effectiveBackground?.source === 'global'
+                      ? `Using Global Background · Pick media to override`
+                      : `Customize backdrop for ${contactName || 'this contact'}`}
               </Text>
             </View>
             <Pressable
@@ -296,7 +327,7 @@ export default function ProfileBackgroundMediaModal({
 
           {/* Apply & Remove Actions */}
           <View className="mt-3.5 flex-row gap-2.5">
-            {(currentBackground || draftMedia) ? (
+            {currentBackground ? (
               <Pressable
                 onPress={handleRemove}
                 disabled={saving}
@@ -310,31 +341,26 @@ export default function ProfileBackgroundMediaModal({
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 7,
+                  gap: 6,
+                  paddingHorizontal: 8,
                 }}
                 className="active:opacity-80"
               >
-                <Trash2 size={17} color="#EF4444" />
-                <Text className="text-xs font-bold text-red-400">
-                  Remove Background
+                <Trash2 size={16} color="#EF4444" />
+                <Text numberOfLines={1} className="text-xs font-bold text-red-400">
+                  {isGlobal ? 'Remove Global' : 'Remove Individual'}
                 </Text>
               </Pressable>
             ) : null}
 
             <Pressable
               onPress={handleApply}
-              disabled={!draftMedia || (!hasChanges && Boolean(currentBackground)) || saving}
+              disabled={!canApply || saving}
               style={{
                 flex: 1.25,
-                backgroundColor:
-                  draftMedia && (hasChanges || !currentBackground)
-                    ? '#16A34A'
-                    : '#1A2738',
+                backgroundColor: canApply ? '#16A34A' : '#1A2738',
                 borderWidth: 1,
-                borderColor:
-                  draftMedia && (hasChanges || !currentBackground)
-                    ? '#22C55E'
-                    : '#26384E',
+                borderColor: canApply ? '#22C55E' : '#26384E',
                 borderRadius: 16,
                 height: 48,
                 flexDirection: 'row',

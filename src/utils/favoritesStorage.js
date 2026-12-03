@@ -6,11 +6,19 @@ export const FAVORITES_STORAGE_KEY = 'zyro_favorite_contacts_v1';
 const DEFAULT_STATE = {
   ids: [],
   unstarredIds: [],
+  numbers: {},
 };
 
 const listeners = new Set();
 let cachedState = null;
 let inFlightLoadPromise = null;
+
+function normalizeFavoritePhoneKey(rawNumber) {
+  if (!rawNumber || typeof rawNumber !== 'string') return '';
+  const digits = rawNumber.replace(/\D/g, '');
+  if (!digits) return '';
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
 
 function notifyListeners(nextState) {
   for (const listener of listeners) {
@@ -24,7 +32,7 @@ function notifyListeners(nextState) {
 
 function normalizeState(raw) {
   if (!raw || typeof raw !== 'object') {
-    return { ...DEFAULT_STATE };
+    return { ids: [], unstarredIds: [], numbers: {} };
   }
   const ids = Array.isArray(raw.ids)
     ? Array.from(new Set(raw.ids.filter((id) => typeof id === 'string' && id)))
@@ -34,7 +42,20 @@ function normalizeState(raw) {
         new Set(raw.unstarredIds.filter((id) => typeof id === 'string' && id))
       )
     : [];
-  return { ids, unstarredIds };
+  const numbers = {};
+  if (raw.numbers && typeof raw.numbers === 'object') {
+    for (const [k, entry] of Object.entries(raw.numbers)) {
+      const cleanKey = normalizeFavoritePhoneKey(entry?.number || k);
+      if (cleanKey && entry?.number) {
+        numbers[cleanKey] = {
+          key: cleanKey,
+          number: String(entry.number),
+          name: String(entry.name || entry.number),
+        };
+      }
+    }
+  }
+  return { ids, unstarredIds, numbers };
 }
 
 /**
@@ -118,6 +139,7 @@ export async function toggleFavoriteContact(contactId) {
   const saved = await saveFavoriteState({
     ids: nextIds,
     unstarredIds: nextUnstarred,
+    numbers: current.numbers,
   });
 
   // Sync with Android's native starred contact flag best-effort when writable.
@@ -138,6 +160,11 @@ export async function setContactFavoriteStatus(contactId, isFavorite) {
     return loadFavoriteState();
   }
 
+  if (contactId.startsWith('favnum:')) {
+    const key = contactId.slice(7);
+    return setPhoneFavoriteStatus(key, isFavorite, key);
+  }
+
   const current = await loadFavoriteState();
   const nextIds = isFavorite
     ? Array.from(new Set([...current.ids, contactId]))
@@ -149,6 +176,7 @@ export async function setContactFavoriteStatus(contactId, isFavorite) {
   const saved = await saveFavoriteState({
     ids: nextIds,
     unstarredIds: nextUnstarred,
+    numbers: current.numbers,
   });
 
   try {
@@ -161,22 +189,86 @@ export async function setContactFavoriteStatus(contactId, isFavorite) {
 }
 
 /**
- * Resolves which loaded device contacts are currently marked as favorites.
+ * Toggles favorite status for an unsaved phone number without requiring a native contactId.
+ */
+export async function setPhoneFavoriteStatus(number, isFavorite, displayName = '') {
+  const key = normalizeFavoritePhoneKey(number);
+  if (!key) return loadFavoriteState();
+
+  const current = await loadFavoriteState();
+  const nextNumbers = { ...(current.numbers || {}) };
+  if (isFavorite) {
+    nextNumbers[key] = {
+      key,
+      number: String(number),
+      name: String(displayName || number),
+    };
+  } else {
+    delete nextNumbers[key];
+  }
+
+  return saveFavoriteState({
+    ids: current.ids,
+    unstarredIds: current.unstarredIds,
+    numbers: nextNumbers,
+  });
+}
+
+/**
+ * Checks whether an unsaved phone number is saved in ZYRO Favorites.
+ */
+export function isNumberFavorite(number, favoriteState) {
+  const key = normalizeFavoritePhoneKey(number);
+  if (!key) return false;
+  const state = normalizeState(favoriteState);
+  return Boolean(state.numbers?.[key]);
+}
+
+/**
+ * Resolves which loaded device contacts (plus any starred unknown numbers) are currently favorites.
  */
 export function resolveFavoriteContacts(contacts, favoriteState) {
   const state = normalizeState(favoriteState);
   const idSet = new Set(state.ids);
   const unstarredSet = new Set(state.unstarredIds);
 
-  if (!Array.isArray(contacts) || contacts.length === 0) {
-    return [];
+  const savedFavorites = Array.isArray(contacts)
+    ? contacts.filter((contact) => {
+        if (!contact?.id) return false;
+        if (idSet.has(contact.id)) return true;
+        return Boolean(contact.isFavourite) && !unstarredSet.has(contact.id);
+      })
+    : [];
+
+  const coveredKeys = new Set();
+  for (const contact of savedFavorites) {
+    for (const p of contact.phones || []) {
+      const k = normalizeFavoritePhoneKey(p.number);
+      if (k) coveredKeys.add(k);
+    }
   }
 
-  return contacts.filter((contact) => {
-    if (!contact?.id) return false;
-    if (idSet.has(contact.id)) return true;
-    return Boolean(contact.isFavourite) && !unstarredSet.has(contact.id);
-  });
+  const numberFavorites = Object.values(state.numbers || {})
+    .filter((entry) => !coveredKeys.has(entry.key))
+    .map((entry) => ({
+      id: `favnum:${entry.key}`,
+      name: entry.name || entry.number,
+      imageUri: null,
+      assignedAvatarSource: null,
+      isFavourite: true,
+      isUnknownFavorite: true,
+      phones: [
+        {
+          id: entry.key,
+          label: 'mobile',
+          number: entry.number,
+          digits: entry.number.replace(/\D/g, ''),
+          localDigits: entry.key,
+        },
+      ],
+    }));
+
+  return [...savedFavorites, ...numberFavorites];
 }
 
 /**

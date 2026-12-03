@@ -14,7 +14,7 @@
       "package": "com.zyro.call",
       "adaptiveIcon": {
         "foregroundImage": "./assets/logo/Logo.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#17181D"
       }
     },
     "web": {
@@ -27,10 +27,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/logo/loadings/loadingLogo.png",
-          "imageWidth": 120,
-          "resizeMode": "contain",
-          "backgroundColor": "#FFFFFF"
+          "backgroundColor": "#17181D",
+          "dark": {
+            "backgroundColor": "#17181D"
+          }
         }
       ],
       "expo-router",

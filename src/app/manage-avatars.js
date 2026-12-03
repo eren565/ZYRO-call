@@ -13,7 +13,7 @@ import {
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Check, SlidersHorizontal, UserCheck, X } from 'lucide-react-native';
+import { Check, Eye, SlidersHorizontal, UserCheck, X } from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
 import { useAppPreferences } from '../context/AppPreferencesContext';
 import {
@@ -28,10 +28,19 @@ import { fetchDeviceContacts } from '../utils/contactsHelper';
 import { safeBack } from '../utils/navigation';
 
 const AvatarGridCell = React.memo(
-  function AvatarGridCell({ item, isSelected, selectionMode, isDark, onToggle }) {
+  function AvatarGridCell({
+    item,
+    isSelected,
+    selectionMode,
+    isDark,
+    hasTransparentPngs,
+    onToggle,
+    onPreview,
+  }) {
     return (
       <Pressable
         onPress={() => onToggle(item.id)}
+        onLongPress={() => onPreview(item)}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: isSelected }}
         accessibilityLabel={`${item.name}, ${item.subtitle}`}
@@ -45,42 +54,93 @@ const AvatarGridCell = React.memo(
               : 'border-slate-200 bg-slate-50 active:bg-slate-100'
         }`}
       >
-        <View className="w-full flex-row justify-end">
-          <View
-            className={`h-5 w-5 items-center justify-center rounded-full border-2 ${
-              isSelected
-                ? 'border-green-500 bg-green-500'
-                : selectionMode
-                  ? 'border-green-500/60 bg-transparent'
+        <View className="w-full flex-row items-center justify-between">
+          {item.code ? (
+            <View
+              className={`rounded-full px-1.5 py-0.5 ${
+                item.isCountryCodeBadge
+                  ? 'bg-cyan-500/15'
                   : isDark
-                    ? 'border-[#4B5563] bg-transparent'
-                    : 'border-slate-300 bg-white'
-            }`}
-          >
-            {isSelected ? (
-              <Check size={12} color="#FFFFFF" strokeWidth={3} />
-            ) : null}
+                    ? 'bg-[#292B33]'
+                    : 'bg-slate-200/80'
+              }`}
+            >
+              <Text
+                className={`text-[10px] font-bold ${
+                  item.isCountryCodeBadge
+                    ? 'text-cyan-400'
+                    : isDark
+                      ? 'text-[#D1D5DB]'
+                      : 'text-slate-700'
+                }`}
+              >
+                {item.code}
+              </Text>
+            </View>
+          ) : (
+            <View />
+          )}
+
+          <View className="flex-row items-center gap-1.5">
+            <Pressable
+              onPress={(e) => {
+                e?.stopPropagation?.();
+                onPreview(item);
+              }}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Preview ${item.name}`}
+              className="h-5 w-5 items-center justify-center rounded-full"
+            >
+              <Eye size={13} color={isDark ? '#9CA3AF' : '#64748B'} />
+            </Pressable>
+
+            <View
+              className={`h-5 w-5 items-center justify-center rounded-full border-2 ${
+                isSelected
+                  ? 'border-green-500 bg-green-500'
+                  : selectionMode
+                    ? 'border-green-500/60 bg-transparent'
+                    : isDark
+                      ? 'border-[#4B5563] bg-transparent'
+                      : 'border-slate-300 bg-white'
+              }`}
+            >
+              {isSelected ? (
+                <Check size={12} color="#FFFFFF" strokeWidth={3} />
+              ) : null}
+            </View>
           </View>
         </View>
 
-        <Image
-          source={item.source}
-          recyclingKey={item.id}
-          cachePolicy="memory-disk"
-          contentFit="cover"
+        <View
           style={{
-            marginTop: 4,
-            width: 64,
-            height: 64,
-            borderRadius: 32,
+            marginTop: 6,
+            width: 66,
+            height: 66,
+            borderRadius: 33,
             borderWidth: 2,
             borderColor: isSelected
               ? '#22C55E'
               : isDark
                 ? '#3E4250'
                 : '#E2E8F0',
+            backgroundColor: isDark ? '#252834' : '#F1F5F9',
+            overflow: 'hidden',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: hasTransparentPngs ? 4 : 0,
           }}
-        />
+        >
+          <Image
+            source={item.source}
+            recyclingKey={item.id}
+            cachePolicy="memory-disk"
+            contentFit={hasTransparentPngs ? 'contain' : 'cover'}
+            transition={90}
+            style={{ width: '100%', height: '100%' }}
+          />
+        </View>
 
         <Text
           numberOfLines={2}
@@ -97,7 +157,8 @@ const AvatarGridCell = React.memo(
     prev.item.id === next.item.id &&
     prev.isSelected === next.isSelected &&
     prev.selectionMode === next.selectionMode &&
-    prev.isDark === next.isDark
+    prev.isDark === next.isDark &&
+    prev.hasTransparentPngs === next.hasTransparentPngs
 );
 
 /**
@@ -135,10 +196,12 @@ export default function ManageAvatarsScreen() {
   const [showManageMenu, setShowManageMenu] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Manual contact picker modal state
+  // Manual contact picker & avatar preview modal states
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
   const [deviceContacts, setDeviceContacts] = useState([]);
   const [pickedContactIds, setPickedContactIds] = useState([]);
+  const [previewAvatar, setPreviewAvatar] = useState(null);
+  const [overrideAvatarIds, setOverrideAvatarIds] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -196,8 +259,13 @@ export default function ManageAvatarsScreen() {
     setShowManageMenu(false);
   }, [savedSnapshotIds]);
 
-  const handleOpenManualApply = async () => {
-    if (selectedIds.length === 0) {
+  const handleOpenManualApply = async (explicitAvatarIds = null) => {
+    const targetPool =
+      Array.isArray(explicitAvatarIds) && explicitAvatarIds.length > 0
+        ? explicitAvatarIds
+        : selectedIds;
+
+    if (targetPool.length === 0) {
       Alert.alert(
         'Select Avatars First',
         'Choose at least one avatar in this collection to apply manually.'
@@ -214,9 +282,15 @@ export default function ManageAvatarsScreen() {
         );
         return;
       }
+      setOverrideAvatarIds(
+        Array.isArray(explicitAvatarIds) && explicitAvatarIds.length > 0
+          ? explicitAvatarIds
+          : null
+      );
       setDeviceContacts(result.contacts);
       setPickedContactIds([]);
       setShowManageMenu(false);
+      setPreviewAvatar(null);
       setContactPickerOpen(true);
     } catch {
       Alert.alert('Unable to Load Contacts', 'Please try again.');
@@ -235,16 +309,22 @@ export default function ManageAvatarsScreen() {
   const handleConfirmManualApply = async () => {
     if (pickedContactIds.length === 0) return;
 
+    const avatarsToApply =
+      Array.isArray(overrideAvatarIds) && overrideAvatarIds.length > 0
+        ? overrideAvatarIds
+        : selectedIds;
+
     const realPhotoSet = new Set(
       deviceContacts.filter((c) => Boolean(c.imageUri)).map((c) => c.id)
     );
     await assignManualAvatarsToContacts(
       pickedContactIds,
-      selectedIds,
+      avatarsToApply,
       realPhotoSet
     );
     setContactPickerOpen(false);
     setPickedContactIds([]);
+    setOverrideAvatarIds(null);
     showToastOrAlert(
       `Manually applied to ${pickedContactIds.length} ${
         pickedContactIds.length === 1 ? 'contact' : 'contacts'
@@ -275,10 +355,12 @@ export default function ManageAvatarsScreen() {
         isSelected={selectedSet.has(item.id)}
         selectionMode={selectionMode}
         isDark={isDark}
+        hasTransparentPngs={Boolean(collection.hasTransparentPngs)}
         onToggle={handleToggleOne}
+        onPreview={setPreviewAvatar}
       />
     ),
-    [selectedSet, selectionMode, isDark, handleToggleOne]
+    [selectedSet, selectionMode, isDark, collection.hasTransparentPngs, handleToggleOne]
   );
 
   const keyExtractor = useCallback((item) => item.id, []);
@@ -427,7 +509,7 @@ export default function ManageAvatarsScreen() {
             </Pressable>
 
             <Pressable
-              onPress={handleOpenManualApply}
+              onPress={() => handleOpenManualApply()}
               className="flex-row items-center gap-1 rounded-xl bg-green-500 px-3 py-1.5 active:bg-green-600"
             >
               <UserCheck size={13} color="#FFFFFF" />
@@ -635,6 +717,139 @@ export default function ManageAvatarsScreen() {
               </Text>
             </Pressable>
           </View>
+        </View>
+      </Modal>
+      {/* Preview & Quick Selection Modal */}
+      <Modal
+        visible={Boolean(previewAvatar)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewAvatar(null)}
+      >
+        <View className="flex-1 items-center justify-center bg-black/75 px-6">
+          <Pressable
+            onPress={() => setPreviewAvatar(null)}
+            style={{ position: 'absolute', inset: 0 }}
+          />
+          {previewAvatar ? (
+            <View
+              className={`w-full max-w-[340px] items-center rounded-3xl border p-5 ${
+                isDark
+                  ? 'border-[#343640] bg-[#17181D]'
+                  : 'border-slate-200 bg-white'
+              }`}
+            >
+              <View className="w-full flex-row items-center justify-between">
+                {previewAvatar.code ? (
+                  <View
+                    className={`rounded-full px-3 py-1 ${
+                      previewAvatar.isCountryCodeBadge
+                        ? 'bg-cyan-500/15'
+                        : 'bg-green-500/15'
+                    }`}
+                  >
+                    <Text
+                      className={`text-xs font-bold ${
+                        previewAvatar.isCountryCodeBadge
+                          ? 'text-cyan-400'
+                          : 'text-green-500'
+                      }`}
+                    >
+                      {previewAvatar.code}
+                    </Text>
+                  </View>
+                ) : (
+                  <View />
+                )}
+
+                <Pressable
+                  onPress={() => setPreviewAvatar(null)}
+                  className={`h-8 w-8 items-center justify-center rounded-full ${
+                    isDark ? 'bg-[#252834]' : 'bg-slate-100'
+                  }`}
+                >
+                  <X size={16} color={isDark ? '#CBD5E1' : '#475569'} />
+                </Pressable>
+              </View>
+
+              <View
+                style={{
+                  marginTop: 12,
+                  width: 176,
+                  height: 176,
+                  borderRadius: 88,
+                  borderWidth: 2.5,
+                  borderColor: selectedSet.has(previewAvatar.id)
+                    ? '#22C55E'
+                    : isDark
+                      ? '#3E4250'
+                      : '#E2E8F0',
+                  backgroundColor: isDark ? '#222532' : '#F1F5F9',
+                  overflow: 'hidden',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: collection.hasTransparentPngs ? 10 : 0,
+                }}
+              >
+                <Image
+                  source={previewAvatar.source}
+                  cachePolicy="memory-disk"
+                  contentFit={collection.hasTransparentPngs ? 'contain' : 'cover'}
+                  style={{ width: '100%', height: '100%' }}
+                />
+              </View>
+
+              <Text
+                className={`mt-4 text-center text-lg font-bold ${
+                  isDark ? 'text-[#F9FAFB]' : 'text-slate-900'
+                }`}
+              >
+                {previewAvatar.name}
+              </Text>
+              <Text
+                className={`mt-1 text-center text-xs ${
+                  isDark ? 'text-[#9CA3AF]' : 'text-slate-500'
+                }`}
+              >
+                {previewAvatar.subtitle}
+              </Text>
+
+              <View className="mt-5 w-full flex-row gap-2.5">
+                <Pressable
+                  onPress={() => handleToggleOne(previewAvatar.id)}
+                  className={`flex-1 items-center justify-center rounded-2xl border py-3 ${
+                    selectedSet.has(previewAvatar.id)
+                      ? 'border-green-500 bg-green-500/15'
+                      : isDark
+                        ? 'border-[#343640] bg-[#1F2128]'
+                        : 'border-slate-200 bg-slate-100'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-bold ${
+                      selectedSet.has(previewAvatar.id)
+                        ? 'text-green-500'
+                        : isDark
+                          ? 'text-[#F9FAFB]'
+                          : 'text-slate-800'
+                    }`}
+                  >
+                    {selectedSet.has(previewAvatar.id) ? 'Selected' : 'Select Avatar'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => handleOpenManualApply([previewAvatar.id])}
+                  className="flex-1 flex-row items-center justify-center gap-1.5 rounded-2xl bg-green-500 py-3 active:bg-green-600"
+                >
+                  <UserCheck size={14} color="#FFFFFF" />
+                  <Text className="text-xs font-bold text-white">
+                    Assign Contact
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
         </View>
       </Modal>
     </SafeAreaView>

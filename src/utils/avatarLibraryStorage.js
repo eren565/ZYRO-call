@@ -5,6 +5,7 @@ export const SIMPLE_STYLE_ID = 'simple-style';
 export const CHRONICLES_PACK_ID = 'chronicles-of-the-supernatural';
 export const LITTLE_WEIRD_LEGENDS_PACK_ID = 'little-weird-legends';
 export const ETERNAL_GALAXY_WONDERS_PACK_ID = 'eternal-galaxy-wonders';
+export const CRAZY_ALPHABETS_PACK_ID = 'crazy-alphabets';
 
 export const CHRONICLES_AVATARS = [
   {
@@ -221,15 +222,327 @@ function loadEternalGalaxyWondersAvatars() {
 
 export const ETERNAL_GALAXY_WONDERS_AVATARS = loadEternalGalaxyWondersAvatars();
 
+function buildCrazyAlphabetEntry({
+  id,
+  name,
+  code,
+  filename,
+  subtitle,
+  source,
+  isCountryCodeBadge = false,
+}) {
+  if (!source) return null;
+  return {
+    id,
+    collectionId: CRAZY_ALPHABETS_PACK_ID,
+    name,
+    code,
+    filename,
+    imagePath: `assets/zyro_avatar_library/Crazy Alphabets/${filename}`,
+    subtitle,
+    source,
+    isCountryCodeBadge,
+    // Treat +91 as an optional country-code badge for manual assignment only.
+    excludeFromAutoAssign: isCountryCodeBadge,
+  };
+}
+
+function safeRequireCrazyAsset(loader) {
+  try {
+    return loader();
+  } catch {
+    return null;
+  }
+}
+
+export const CRAZY_ALPHABETS_AVATARS = [
+  buildCrazyAlphabetEntry({
+    id: 'ca-a-stair',
+    name: 'a_stair',
+    code: 'A',
+    filename: 'a_stair.png',
+    subtitle: 'Crazy Alphabet A',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/a_stair.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-b-crazylough',
+    name: 'B_crazyLough',
+    code: 'B',
+    filename: 'B_crazyLough.png',
+    subtitle: 'Crazy Alphabet B',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/B_crazyLough.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-c-crazycruncher',
+    name: 'C_crazyCruncher',
+    code: 'C',
+    filename: 'C_crazyCruncher.png',
+    subtitle: 'Crazy Alphabet C',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/C_crazyCruncher.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-d-crazydoom',
+    name: 'D_crazyDoom',
+    code: 'D',
+    filename: 'D_crazyDoom.png',
+    subtitle: 'Crazy Alphabet D',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/D_crazyDoom.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-e-crazyfreakeye',
+    name: 'E_crazyFreakEye',
+    code: 'E',
+    filename: 'E_crazyFreakEye.png',
+    subtitle: 'Crazy Alphabet E',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/E_crazyFreakEye.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-f-crazyfizzy',
+    name: 'F_crazyFizzy',
+    code: 'F',
+    filename: 'F_crazyFizzy.png',
+    subtitle: 'Crazy Alphabet F',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/F_crazyFizzy.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-g-crazzydizzy',
+    name: 'G_crazzyDizzy',
+    code: 'G',
+    filename: 'G_crazzyDizzy.png',
+    subtitle: 'Crazy Alphabet G',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/G_crazzyDizzy.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-h-crazyhoopzy',
+    name: 'H_crazyHoopzy',
+    code: 'H',
+    filename: 'H_crazyHoopzy.png',
+    subtitle: 'Crazy Alphabet H',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/H_crazyHoopzy.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-i-crazyitchy',
+    name: 'I_crazyItchy',
+    code: 'I',
+    filename: 'I_crazyItchy.png',
+    subtitle: 'Crazy Alphabet I',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/I_crazyItchy.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-j-crazycreepyjuju',
+    name: 'J_crazyCreepyJuju',
+    code: 'J',
+    filename: 'J_crazyCreepyJuju.png',
+    subtitle: 'Crazy Alphabet J',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/J_crazyCreepyJuju.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-k-crazykruxo',
+    name: 'K_crazyKruxo',
+    code: 'K',
+    filename: 'K_crazyKruxo.png',
+    subtitle: 'Crazy Alphabet K',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/K_crazyKruxo.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-l-crazylumpy',
+    name: 'L_crazyLumpy',
+    code: 'L',
+    filename: 'L_crazyLumpy.png',
+    subtitle: 'Crazy Alphabet L',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/L_crazyLumpy.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-m-crazymad',
+    name: 'M_crazyMad',
+    code: 'M',
+    filename: 'M_crazyMad.png',
+    subtitle: 'Crazy Alphabet M',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/M_crazyMad.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-n-crazynonzy',
+    name: 'N_crazyNonzy',
+    code: 'N',
+    filename: 'N_crazyNonzy.png',
+    subtitle: 'Crazy Alphabet N',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/N_crazyNonzy.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-o-crazyoopsy',
+    name: 'O_crazyOopsy',
+    code: 'O',
+    filename: 'O_crazyOopsy.png',
+    subtitle: 'Crazy Alphabet O',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/O_crazyOopsy.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-p-crazypunk',
+    name: 'P_crazyPunk',
+    code: 'P',
+    filename: 'P_crazyPunk.png',
+    subtitle: 'Crazy Alphabet P',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/P_crazyPunk.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-q-crazyqoo',
+    name: 'Q_crazyQoo',
+    code: 'Q',
+    filename: 'Q_crazyQoo.png',
+    subtitle: 'Crazy Alphabet Q',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/Q_crazyQoo.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-r-crazyrascal',
+    name: 'R_crazyRascal',
+    code: 'R',
+    filename: 'R_crazyRascal.png',
+    subtitle: 'Crazy Alphabet R',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/R_crazyRascal.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-s-crazysanaki',
+    name: 'S_crazySanaki',
+    code: 'S',
+    filename: 'S_crazySanaki.png',
+    subtitle: 'Crazy Alphabet S',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/S_crazySanaki.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-t-crazytooangry',
+    name: 'T_crazyTooangry',
+    code: 'T',
+    filename: 'T_crazyTooangry.png',
+    subtitle: 'Crazy Alphabet T',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/T_crazyTooangry.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-u-crazyupsy',
+    name: 'U_crazyUpsy',
+    code: 'U',
+    filename: 'U_crazyUpsy.png',
+    subtitle: 'Crazy Alphabet U',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/U_crazyUpsy.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-v-crazyvizzle',
+    name: 'V_crazyVizzle',
+    code: 'V',
+    filename: 'V_crazyVizzle.png',
+    subtitle: 'Crazy Alphabet V',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/V_crazyVizzle.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-w-crazywiggles',
+    name: 'W_crazyWiggles',
+    code: 'W',
+    filename: 'W_crazyWiggles.png',
+    subtitle: 'Crazy Alphabet W',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/W_crazyWiggles.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-x-crazyxiggle',
+    name: 'X_crazyXiggle',
+    code: 'X',
+    filename: 'X_crazyXiggle.png',
+    subtitle: 'Crazy Alphabet X',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/X_crazyXiggle.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-y-crazyyooshoky',
+    name: 'Y_crazyYooshoky',
+    code: 'Y',
+    filename: 'Y_crazyYooshoky.png',
+    subtitle: 'Crazy Alphabet Y',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/Y_crazyYooshoky.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-z-crazyzooboo',
+    name: 'Z_crazyZooboo',
+    code: 'Z',
+    filename: 'Z_crazyZooboo.png',
+    subtitle: 'Crazy Alphabet Z',
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/Z_crazyZooboo.png')
+    ),
+  }),
+  buildCrazyAlphabetEntry({
+    id: 'ca-p91-crazyindizzy',
+    name: 'P91_crazyIndizzy',
+    code: '+91',
+    filename: 'P91_crazyIndizzy.png',
+    subtitle: 'Indian Calling Code (+91)',
+    isCountryCodeBadge: true,
+    source: safeRequireCrazyAsset(() =>
+      require('../../assets/zyro_avatar_library/Crazy Alphabets/P91_crazyIndizzy.png')
+    ),
+  }),
+].filter(Boolean);
+
 const galaxyPreviewItem =
   ETERNAL_GALAXY_WONDERS_AVATARS.find((item) =>
     /hyperspace|pulsar|supernova|saturn/i.test(item.id)
   ) || ETERNAL_GALAXY_WONDERS_AVATARS[0];
 
+const crazyPreviewItem =
+  CRAZY_ALPHABETS_AVATARS.find((item) => item.id === 'ca-z-crazyzooboo') ||
+  CRAZY_ALPHABETS_AVATARS[0];
+
 // Order matters:
 // 1. Chronicles of the Supernatural
 // 2. LITTLE WEIRD LEGENDS
 // 3. ETERNAL GALAXY WONDERS
+// 4. CRAZY ALPHABETS
 export const AVATAR_COLLECTIONS = [
   {
     id: CHRONICLES_PACK_ID,
@@ -255,6 +568,15 @@ export const AVATAR_COLLECTIONS = [
     previewSource: galaxyPreviewItem ? galaxyPreviewItem.source : null,
     avatars: ETERNAL_GALAXY_WONDERS_AVATARS,
   },
+  {
+    id: CRAZY_ALPHABETS_PACK_ID,
+    name: 'CRAZY ALPHABETS',
+    description:
+      'Matches each contact by starting letter A–Z automatically, plus a manual +91 mascot.',
+    previewSource: crazyPreviewItem ? crazyPreviewItem.source : null,
+    avatars: CRAZY_ALPHABETS_AVATARS,
+    hasTransparentPngs: true,
+  },
 ];
 
 export const CHRONICLES_PACK = AVATAR_COLLECTIONS[0];
@@ -266,6 +588,30 @@ const COLLECTION_BY_ID = Object.fromEntries(
 const ALL_AVATARS = AVATAR_COLLECTIONS.flatMap((col) => col.avatars);
 const AVATAR_BY_ID = Object.fromEntries(ALL_AVATARS.map((item) => [item.id, item]));
 const VALID_AVATAR_IDS = new Set(ALL_AVATARS.map((item) => item.id));
+const CRAZY_ALPHA_BY_LETTER = Object.fromEntries(
+  CRAZY_ALPHABETS_AVATARS.filter((item) => /^[A-Z]$/.test(item.code)).map((item) => [
+    item.code,
+    item,
+  ])
+);
+
+/**
+ * Resolves the deterministic Crazy Alphabet avatar matching the first A–Z letter in a contact name.
+ * Never returns the +91 country-code mascot and returns null if that letter is deselected or absent.
+ */
+export function resolveCrazyAlphabetAvatarForName(contactName, selectedIdSet = null) {
+  const match = String(contactName || '')
+    .trim()
+    .toUpperCase()
+    .match(/[A-Z]/);
+  if (!match) return null;
+  const candidate = CRAZY_ALPHA_BY_LETTER[match[0]];
+  if (!candidate) return null;
+  if (selectedIdSet && !selectedIdSet.has(candidate.id)) {
+    return null;
+  }
+  return candidate;
+}
 
 export function getAvatarCollectionById(collectionId) {
   return COLLECTION_BY_ID[collectionId] || AVATAR_COLLECTIONS[0];
@@ -621,14 +967,17 @@ function fisherYatesShuffle(list) {
   return arr;
 }
 
-function getEligibleAutoPool(state) {
+function getEligibleRandomAutoPool(state) {
   if (!state.autoAssignEnabled) return [];
   const pool = [];
   for (const col of AVATAR_COLLECTIONS) {
+    // Crazy Alphabets uses deterministic name-based A–Z matching, never random shuffle.
+    if (col.id === CRAZY_ALPHABETS_PACK_ID) continue;
     const colState = state.collections[col.id];
     if (colState?.enabled && Array.isArray(colState.selectedAvatarIds)) {
       for (const id of colState.selectedAvatarIds) {
-        if (VALID_AVATAR_IDS.has(id)) {
+        const meta = AVATAR_BY_ID[id];
+        if (meta && !meta.excludeFromAutoAssign) {
           pool.push(id);
         }
       }
@@ -655,12 +1004,87 @@ function buildRefillShuffleBag(eligiblePool, existingAutoAssignments) {
   return [...fisherYatesShuffle(leastUsed), ...fisherYatesShuffle(remaining)];
 }
 
+function resolveAutoEntryForContact({
+  contactId,
+  contactName,
+  state,
+  randomPool,
+  randomSet,
+  crazyEnabled,
+  crazySelectedSet,
+  nextAuto,
+  getNextBag,
+}) {
+  let autoEntry = contactId ? nextAuto[contactId] : null;
+  let dirty = false;
+
+  // Rule 3A: CRAZY ALPHABETS matches deterministically by the contact's starting A–Z letter.
+  if (crazyEnabled) {
+    const letterAvatar = resolveCrazyAlphabetAvatarForName(
+      contactName,
+      crazySelectedSet
+    );
+    const hasPreservedOtherPack =
+      Boolean(autoEntry) &&
+      autoEntry.collectionId !== CRAZY_ALPHABETS_PACK_ID &&
+      randomSet.has(autoEntry.avatarId);
+
+    if (hasPreservedOtherPack) {
+      return { autoEntry, dirty: false };
+    }
+
+    if (letterAvatar) {
+      if (!autoEntry || autoEntry.avatarId !== letterAvatar.id) {
+        autoEntry = {
+          avatarId: letterAvatar.id,
+          collectionId: CRAZY_ALPHABETS_PACK_ID,
+        };
+        if (contactId) {
+          nextAuto[contactId] = autoEntry;
+          dirty = true;
+        }
+      }
+      return { autoEntry, dirty };
+    }
+
+    if (autoEntry?.collectionId === CRAZY_ALPHABETS_PACK_ID) {
+      if (contactId) {
+        delete nextAuto[contactId];
+        dirty = true;
+      }
+      autoEntry = null;
+    }
+  }
+
+  // Rule 3B: Creature/Galaxy packs use Fisher-Yates shuffle without reshuffling existing contacts.
+  if (randomPool.length === 0) {
+    return { autoEntry: null, dirty };
+  }
+
+  if (!autoEntry || !randomSet.has(autoEntry.avatarId)) {
+    const bag = getNextBag();
+    const pickedId = bag.shift();
+    if (pickedId && AVATAR_BY_ID[pickedId]) {
+      autoEntry = {
+        avatarId: pickedId,
+        collectionId: AVATAR_BY_ID[pickedId].collectionId,
+      };
+      if (contactId) {
+        nextAuto[contactId] = autoEntry;
+        dirty = true;
+      }
+    }
+  }
+
+  return { autoEntry, dirty };
+}
+
 /**
  * Resolves avatars for all contacts:
  * 1. Real Android contact photo (`imageUri`) ALWAYS takes top priority and is never overwritten.
  * 2. Manual user assignment (`manualAssignments`) stays locked to that contact.
- * 3. Automatic Fisher-Yates shuffled assignment distributes enabled collection avatars
- *    to remaining photo-less contacts and saves persistently without reshuffling on reload.
+ * 3. CRAZY ALPHABETS matches each contact deterministically by its starting A–Z letter;
+ *    other enabled packs distribute avatars via persistent Fisher-Yates shuffle.
  */
 export async function applyAvatarAssignmentsToContacts(contacts) {
   if (!Array.isArray(contacts) || contacts.length === 0) {
@@ -690,12 +1114,23 @@ export async function applyAvatarAssignmentsToContacts(contacts) {
     });
   }
 
-  const eligiblePool = getEligibleAutoPool(state);
-  const eligibleSet = new Set(eligiblePool);
+  const crazyColState = state.collections[CRAZY_ALPHABETS_PACK_ID];
+  const crazyEnabled = Boolean(state.autoAssignEnabled && crazyColState?.enabled);
+  const crazySelectedSet = new Set(crazyColState?.selectedAvatarIds || []);
+
+  const randomPool = getEligibleRandomAutoPool(state);
+  const randomSet = new Set(randomPool);
 
   const nextAuto = { ...state.autoAssignments };
-  let nextBag = (state.shuffleBag || []).filter((id) => eligibleSet.has(id));
+  let nextBag = (state.shuffleBag || []).filter((id) => randomSet.has(id));
   let dirty = false;
+
+  const getNextBag = () => {
+    if (nextBag.length === 0) {
+      nextBag = buildRefillShuffleBag(randomPool, nextAuto);
+    }
+    return nextBag;
+  };
 
   const resolved = contacts.map((contact) => {
     // Rule 1: Existing real Android profile photo always wins and is never replaced.
@@ -719,8 +1154,8 @@ export async function applyAvatarAssignmentsToContacts(contacts) {
       };
     }
 
-    // Rule 3: Auto-shuffle only runs when enabled with eligible avatars.
-    if (!state.autoAssignEnabled || eligiblePool.length === 0) {
+    // Rule 3: Automatic name-matched Crazy Alphabets / shuffled creature packs.
+    if (!state.autoAssignEnabled || (!crazyEnabled && randomPool.length === 0)) {
       return {
         ...contact,
         assignedAvatarId: null,
@@ -729,21 +1164,18 @@ export async function applyAvatarAssignmentsToContacts(contacts) {
       };
     }
 
-    let autoEntry = nextAuto[contact.id];
-    if (!autoEntry || !eligibleSet.has(autoEntry.avatarId)) {
-      if (nextBag.length === 0) {
-        nextBag = buildRefillShuffleBag(eligiblePool, nextAuto);
-      }
-      const pickedId = nextBag.shift();
-      if (pickedId && AVATAR_BY_ID[pickedId]) {
-        autoEntry = {
-          avatarId: pickedId,
-          collectionId: AVATAR_BY_ID[pickedId].collectionId,
-        };
-        nextAuto[contact.id] = autoEntry;
-        dirty = true;
-      }
-    }
+    const { autoEntry, dirty: entryDirty } = resolveAutoEntryForContact({
+      contactId: contact.id,
+      contactName: contact.name,
+      state,
+      randomPool,
+      randomSet,
+      crazyEnabled,
+      crazySelectedSet,
+      nextAuto,
+      getNextBag,
+    });
+    if (entryDirty) dirty = true;
 
     const avatarMeta = autoEntry ? AVATAR_BY_ID[autoEntry.avatarId] : null;
     return {
@@ -766,9 +1198,13 @@ export async function applyAvatarAssignmentsToContacts(contacts) {
 }
 
 /**
- * Resolves single contact profile avatar honoring Real Photo > Manual > Auto Shuffle.
+ * Resolves single contact profile avatar honoring Real Photo > Manual > Auto (name-matched A–Z / Shuffle).
  */
-export async function resolveAvatarForContactProfile(contactId, realImageUri) {
+export async function resolveAvatarForContactProfile(
+  contactId,
+  realImageUri,
+  contactName = ''
+) {
   if (realImageUri) {
     return { isRealPhoto: true, origin: 'real', uri: realImageUri, source: null, avatarId: null };
   }
@@ -796,33 +1232,41 @@ export async function resolveAvatarForContactProfile(contactId, realImageUri) {
     };
   }
 
-  const eligiblePool = getEligibleAutoPool(state);
-  const eligibleSet = new Set(eligiblePool);
-  if (!state.autoAssignEnabled || eligiblePool.length === 0) {
+  const crazyColState = state.collections[CRAZY_ALPHABETS_PACK_ID];
+  const crazyEnabled = Boolean(state.autoAssignEnabled && crazyColState?.enabled);
+  const crazySelectedSet = new Set(crazyColState?.selectedAvatarIds || []);
+  const randomPool = getEligibleRandomAutoPool(state);
+  const randomSet = new Set(randomPool);
+
+  if (!state.autoAssignEnabled || (!crazyEnabled && randomPool.length === 0)) {
     return { isRealPhoto: false, origin: null, uri: null, source: null, avatarId: null };
   }
 
-  let autoEntry = contactId ? state.autoAssignments[contactId] : null;
-  if (contactId && (!autoEntry || !eligibleSet.has(autoEntry.avatarId))) {
-    let nextBag = (state.shuffleBag || []).filter((id) => eligibleSet.has(id));
-    if (nextBag.length === 0) {
-      nextBag = buildRefillShuffleBag(eligiblePool, state.autoAssignments);
-    }
-    const pickedId = nextBag.shift();
-    if (pickedId && AVATAR_BY_ID[pickedId]) {
-      autoEntry = {
-        avatarId: pickedId,
-        collectionId: AVATAR_BY_ID[pickedId].collectionId,
-      };
-      await saveAvatarLibraryState({
-        ...state,
-        autoAssignments: {
-          ...state.autoAssignments,
-          [contactId]: autoEntry,
-        },
-        shuffleBag: nextBag,
-      });
-    }
+  const nextAuto = { ...state.autoAssignments };
+  let nextBag = (state.shuffleBag || []).filter((id) => randomSet.has(id));
+  const { autoEntry, dirty } = resolveAutoEntryForContact({
+    contactId,
+    contactName,
+    state,
+    randomPool,
+    randomSet,
+    crazyEnabled,
+    crazySelectedSet,
+    nextAuto,
+    getNextBag: () => {
+      if (nextBag.length === 0) {
+        nextBag = buildRefillShuffleBag(randomPool, nextAuto);
+      }
+      return nextBag;
+    },
+  });
+
+  if (dirty) {
+    await saveAvatarLibraryState({
+      ...state,
+      autoAssignments: nextAuto,
+      shuffleBag: nextBag,
+    });
   }
 
   const avatarMeta = autoEntry ? AVATAR_BY_ID[autoEntry.avatarId] : null;

@@ -8,10 +8,10 @@ import React, {
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   Linking,
   Platform,
   Pressable,
-  ScrollView,
   Share,
   Text,
   ToastAndroid,
@@ -21,10 +21,7 @@ import {
 import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import { StatusBar } from 'expo-status-bar';
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Contact } from 'expo-contacts';
 import {
@@ -47,11 +44,15 @@ import {
   Star,
   Video,
 } from 'lucide-react-native';
-import ProfileBackgroundMediaModal from '../components/profile/ProfileBackgroundMediaModal';
-import ProfileHeroVideo from '../components/profile/ProfileHeroVideo';
+import CallBackgroundSurface from '../components/profile/CallBackgroundSurface';
 import {
-  DefaultHeroScenicBackdrop,
-  HeroBottomFadeOverlay,
+  CallRecordingCard,
+  CallRecordingsFooterCard,
+  CallRecordingsHeaderCard,
+  RecordingActionsModalHost,
+} from '../components/profile/CallRecordingsSection';
+import ProfileBackgroundMediaModal from '../components/profile/ProfileBackgroundMediaModal';
+import {
   ImageCameraBadgeIcon,
   SimCardIcon,
   WhatsAppIcon,
@@ -66,15 +67,39 @@ import {
 import { useAppPreferences } from '../context/AppPreferencesContext';
 import { DEFAULT_DIALER_SOUND_ID } from '../constants/dialerSounds';
 import { resolveAvatarForContactProfile, subscribeAvatarLibrary } from '../utils/avatarLibraryStorage';
-import { loadContactRecentCalls } from '../utils/callHistoryHelper';
+import {
+  buildContactBackgroundKeys,
+  cleanupReplacedBackgroundUriAsync,
+  resolveEffectiveCallBackground,
+} from '../utils/callBackgroundSystem';
+import { stopAllRecordingPlayback } from '../utils/callAudioManager';
+import { launchZyroCall } from '../utils/callLauncher';
+import {
+  getCachedContactRecordingsSnapshot,
+  loadRecordingsForContact,
+  subscribeCallRecordings,
+} from '../utils/callRecordingsStorage';
+import {
+  buildContactMatchLookup,
+  getCachedContactRecentCallsSnapshot,
+  loadContactRecentCalls,
+  loadDemoContacts,
+  matchCallToSavedContact,
+} from '../utils/callHistoryHelper';
 import {
   buildContactProfileStorageKey,
   CONTACT_RINGTONES,
+  findContactProfileRecord,
+  getCachedAllContactProfiles,
   getCachedContactProfilePrefs,
+  loadAllContactProfiles,
   loadContactProfilePrefs,
   updateContactProfilePrefs,
 } from '../utils/contactProfileStorage';
-import { invalidateContactsCache } from '../utils/contactsHelper';
+import {
+  getCachedDeviceContactsSnapshot,
+  invalidateContactsCache,
+} from '../utils/contactsHelper';
 import {
   getCachedFavoriteState,
   isContactFavorite,
@@ -115,6 +140,8 @@ export default function ContactProfileScreen() {
   const { preferences } = useAppPreferences();
 
   const contactId = typeof params.id === 'string' ? params.id : '';
+  const isDemoMode =
+    params.demoMode === 'true' || contactId.startsWith('demo-');
   const fallbackName =
     typeof params.name === 'string' && params.name.trim()
       ? params.name.trim()
@@ -131,26 +158,95 @@ export default function ContactProfileScreen() {
     [contactId, fallbackNumber]
   );
 
-  const [loading, setLoading] = useState(Boolean(contactId));
-  const [details, setDetails] = useState(null);
+  // Synchronously pre-hydrate from in-memory contact & call caches so frame 1 during
+  // navigation slides in already populated instead of flashing fallback initials/empty rows.
+  const initialCachedContact = useMemo(() => {
+    if (isDemoMode) return null;
+    const snap = getCachedDeviceContactsSnapshot();
+    if (!Array.isArray(snap?.contacts) || snap.contacts.length === 0) {
+      return null;
+    }
+    if (contactId) {
+      const byId = snap.contacts.find((c) => c?.id === contactId);
+      if (byId) return byId;
+    }
+    if (fallbackNumber) {
+      const lookup = buildContactMatchLookup(snap.contacts);
+      return matchCallToSavedContact({ contactId, number: fallbackNumber }, lookup, true);
+    }
+    return null;
+  }, [isDemoMode, contactId, fallbackNumber]);
+
+  const initialPhones = useMemo(() => {
+    if (
+      Array.isArray(initialCachedContact?.phones) &&
+      initialCachedContact.phones.length > 0
+    ) {
+      return initialCachedContact.phones.filter((p) => p?.number);
+    }
+    return fallbackNumber
+      ? [{ id: 'fallback', label: 'mobile', number: fallbackNumber }]
+      : [];
+  }, [initialCachedContact, fallbackNumber]);
+
+  const [loading, setLoading] = useState(
+    () => Boolean(contactId) && !initialCachedContact
+  );
+  const [details, setDetails] = useState(() =>
+    initialCachedContact
+      ? {
+          fullName: initialCachedContact.name,
+          phones: initialCachedContact.phones,
+          isFavourite: initialCachedContact.isFavourite,
+          image: initialCachedContact.imageUri || null,
+          thumbnail: initialCachedContact.imageUri || null,
+        }
+      : null
+  );
   const [favoriteState, setFavoriteState] = useState(getCachedFavoriteState);
-  const [resolvedAvatarSource, setResolvedAvatarSource] = useState(
-    fallbackImageUri ? { uri: fallbackImageUri } : null
-  );
-  const [profilePrefs, setProfilePrefs] = useState(() =>
-    getCachedContactProfilePrefs(storageKey)
-  );
+  const [resolvedAvatarSource, setResolvedAvatarSource] = useState(() => {
+    if (fallbackImageUri) return { uri: fallbackImageUri };
+    if (initialCachedContact?.imageUri) {
+      return { uri: initialCachedContact.imageUri };
+    }
+    return initialCachedContact?.assignedAvatarSource || null;
+  });
+  const [profilePrefs, setProfilePrefs] = useState(() => {
+    const store = getCachedAllContactProfiles();
+    return findContactProfileRecord(
+      { contactId, number: fallbackNumber, phones: initialPhones },
+      store
+    ).record;
+  });
   const [simState, setSimState] = useState({
     supported: false,
     permissionGranted: false,
     reason: 'checking',
     sims: [],
   });
-  const [recentCallsState, setRecentCallsState] = useState({
-    source: 'demo',
-    permissionGranted: true,
-    calls: [],
+  const [recentCallsState, setRecentCallsState] = useState(() => {
+    const cachedCalls = getCachedContactRecentCallsSnapshot(
+      contactId,
+      initialPhones,
+      { demoMode: isDemoMode }
+    );
+    return (
+      cachedCalls || {
+        source: isDemoMode ? 'demo' : 'native',
+        permissionGranted: true,
+        calls: [],
+      }
+    );
   });
+  const [recordings, setRecordings] = useState(() =>
+    getCachedContactRecordingsSnapshot({
+      contactId,
+      phones: initialPhones,
+      fallbackNumber,
+      demoMode: isDemoMode,
+    })
+  );
+  const [selectedRecordingMenu, setSelectedRecordingMenu] = useState(null);
 
   // Modals
   const [mediaModalOpen, setMediaModalOpen] = useState(false);
@@ -177,22 +273,44 @@ export default function ContactProfileScreen() {
 
   const loadAllProfileData = useCallback(
     async (isActive = () => true) => {
-      const [favState, storedPrefs, simRes] = await Promise.all([
+      const [favState, allProfiles, simRes] = await Promise.all([
         loadFavoriteState(),
-        loadContactProfilePrefs(storageKey),
+        loadAllContactProfiles(),
         getSimStateAsync(),
       ]);
       if (!isActive()) return;
 
+      const matchedPrefs = findContactProfileRecord(
+        { contactId, number: fallbackNumber, phones: initialPhones },
+        allProfiles
+      );
       setFavoriteState(favState);
-      setProfilePrefs(storedPrefs);
+      setProfilePrefs(matchedPrefs.record);
       setSimState(simRes);
 
       let loadedDetails = null;
-      if (!contactId) {
+      if (!contactId || isDemoMode) {
+        if (isDemoMode) {
+          const demoContacts = await loadDemoContacts();
+          const demoLookup = buildContactMatchLookup(demoContacts);
+          const matchedDemo = matchCallToSavedContact(
+            { contactId, number: fallbackNumber },
+            demoLookup,
+            true
+          );
+          if (matchedDemo) {
+            loadedDetails = {
+              fullName: matchedDemo.name,
+              phones: matchedDemo.phones,
+              isFavourite: matchedDemo.isFavourite,
+            };
+            if (isActive()) setDetails(loadedDetails);
+          }
+        }
         const resolved = await resolveAvatarForContactProfile(
-          '',
-          fallbackImageUri
+          contactId || '',
+          fallbackImageUri,
+          loadedDetails?.fullName || fallbackName
         );
         if (!isActive()) return;
         setResolvedAvatarSource(
@@ -219,9 +337,17 @@ export default function ContactProfileScreen() {
             loadedDetails?.image ||
             loadedDetails?.thumbnail ||
             fallbackImageUri;
+          const resolvedName =
+            loadedDetails?.fullName?.trim() ||
+            [loadedDetails?.givenName, loadedDetails?.familyName]
+              .filter(Boolean)
+              .join(' ')
+              .trim() ||
+            fallbackName;
           const resolved = await resolveAvatarForContactProfile(
             contactId,
-            realUri
+            realUri,
+            resolvedName
           );
           if (!isActive()) return;
           setResolvedAvatarSource(
@@ -232,7 +358,8 @@ export default function ContactProfileScreen() {
           setDetails(null);
           const resolved = await resolveAvatarForContactProfile(
             contactId,
-            fallbackImageUri
+            fallbackImageUri,
+            fallbackName
           );
           if (!isActive()) return;
           setResolvedAvatarSource(
@@ -250,12 +377,23 @@ export default function ContactProfileScreen() {
             ? [{ id: 'fallback', label: 'mobile', number: fallbackNumber }]
             : [];
 
-      const callsRes = await loadContactRecentCalls(contactId, activePhones);
+      const [callsRes, matchedRecs] = await Promise.all([
+        loadContactRecentCalls(contactId, activePhones, {
+          demoMode: isDemoMode,
+        }),
+        loadRecordingsForContact({
+          contactId,
+          phones: activePhones,
+          fallbackNumber,
+          demoMode: isDemoMode,
+        }),
+      ]);
       if (isActive()) {
         setRecentCallsState(callsRes);
+        setRecordings(matchedRecs);
       }
     },
-    [contactId, fallbackImageUri, fallbackNumber, storageKey]
+    [contactId, isDemoMode, fallbackImageUri, fallbackNumber, storageKey]
   );
 
   useFocusEffect(
@@ -272,15 +410,29 @@ export default function ContactProfileScreen() {
       const unsubAvatars = subscribeAvatarLibrary(() => {
         loadAllProfileData(checkActive);
       });
+      const unsubRecordings = subscribeCallRecordings(() => {
+        loadRecordingsForContact({
+          contactId,
+          phones: initialPhones,
+          fallbackNumber,
+          demoMode: isDemoMode,
+        })
+          .then((recs) => {
+            if (checkActive()) setRecordings(recs);
+          })
+          .catch(() => {});
+      });
 
       return () => {
         active = false;
         mountedRef.current = false;
         setIsFocused(false);
+        stopAllRecordingPlayback();
         unsubFavs();
         unsubAvatars();
+        unsubRecordings();
       };
-    }, [loadAllProfileData])
+    }, [loadAllProfileData, contactId, initialPhones, fallbackNumber, isDemoMode])
   );
 
   const displayName =
@@ -340,39 +492,29 @@ export default function ContactProfileScreen() {
   const initial = (displayName.charAt(0) || '?').toUpperCase();
 
   const dialPhoneNumber = useCallback(
-    async (rawNumber) => {
+    (rawNumber) => {
       const clean = String(rawNumber || primaryNumber).replace(/[^\d+*#]/g, '');
       if (!clean) {
         Alert.alert('No Phone Number', 'This contact has no valid phone number.');
         return;
       }
 
-      if (selectedSim && typeof selectedSim.subscriptionId === 'number') {
-        const res = await placeCallWithSimAsync(clean, selectedSim.subscriptionId);
-        if (res.initiated) return;
-
-        if (res.reason === 'call-permission-denied') {
-          const perm = await requestSimPermissionsAsync();
-          const refreshed = await getSimStateAsync();
-          setSimState(refreshed);
-          if (perm?.granted) {
-            const retry = await placeCallWithSimAsync(
-              clean,
-              selectedSim.subscriptionId
-            );
-            if (retry.initiated) return;
-          }
-        }
-      }
-
-      Linking.openURL(`tel:${clean}`).catch(() => {
-        Alert.alert(
-          'Cannot Open Dialer',
-          'Unable to hand off this number to the Android phone app.'
-        );
+      stopAllRecordingPlayback();
+      launchZyroCall({
+        number: rawNumber || primaryNumber || clean,
+        contactId,
+        name: displayName,
+        imageUri: displayImage || '',
+        simSlot: selectedSim?.slotNumber || 1,
+        subscriptionId:
+          selectedSim && typeof selectedSim.subscriptionId === 'number'
+            ? selectedSim.subscriptionId
+            : null,
+        demoMode: isDemoMode,
+        mode: 'outgoing',
       });
     },
-    [primaryNumber, selectedSim]
+    [isDemoMode, displayName, displayImage, contactId, primaryNumber, selectedSim]
   );
 
   const handleMessageNumber = useCallback(
@@ -380,6 +522,13 @@ export default function ContactProfileScreen() {
       const clean = String(rawNumber || primaryNumber).replace(/[^\d+*#]/g, '');
       if (!clean) {
         Alert.alert('No Phone Number', 'This contact has no valid phone number.');
+        return;
+      }
+      if (isDemoMode) {
+        Alert.alert(
+          'Demo Mode Message',
+          `Simulated SMS draft for ${displayName} (${rawNumber || primaryNumber}).`
+        );
         return;
       }
       try {
@@ -395,7 +544,7 @@ export default function ContactProfileScreen() {
         }
       }
     },
-    [primaryNumber]
+    [isDemoMode, displayName, primaryNumber]
   );
 
   const handleVideoCall = useCallback(async () => {
@@ -454,7 +603,7 @@ export default function ContactProfileScreen() {
       await Clipboard.setStringAsync(target);
       showFeedbackToast('Copied', `Copied ${target}`);
     },
-    [primaryNumber]
+    [isDemoMode, displayName, primaryNumber]
   );
 
   const handleEditContact = useCallback(async () => {
@@ -462,6 +611,13 @@ export default function ContactProfileScreen() {
       showFeedbackToast(
         'Unsaved Number',
         'Save this number to Contacts first to edit details.'
+      );
+      return;
+    }
+    if (isDemoMode) {
+      Alert.alert(
+        'Demo Contact',
+        'Demo contacts use simulated local data. Switch to a Production Android build to open the native Android contact editor.'
       );
       return;
     }
@@ -477,7 +633,7 @@ export default function ContactProfileScreen() {
         'Unable to open the native contact editor for this contact.'
       );
     }
-  }, [contactId, loadAllProfileData]);
+  }, [contactId, isDemoMode, loadAllProfileData]);
 
   const handleToggleFavorite = useCallback(() => {
     if (!contactId) {
@@ -551,22 +707,37 @@ export default function ContactProfileScreen() {
 
   const handleApplyBackground = useCallback(
     async (media) => {
+      const prevUri = profilePrefs.background?.uri;
+      const { numberKeys } = buildContactBackgroundKeys({
+        contactId,
+        number: fallbackNumber,
+        phones,
+      });
       const updated = await updateContactProfilePrefs(storageKey, {
         background: media,
+        numberKeys,
       });
       setProfilePrefs(updated);
+      await cleanupReplacedBackgroundUriAsync(prevUri, media?.uri);
       showFeedbackToast('Background Applied', 'Contact background updated.');
     },
-    [storageKey]
+    [storageKey, profilePrefs.background?.uri, contactId, fallbackNumber, phones]
   );
 
   const handleRemoveBackground = useCallback(async () => {
+    const prevUri = profilePrefs.background?.uri;
     const updated = await updateContactProfilePrefs(storageKey, {
       background: null,
     });
     setProfilePrefs(updated);
-    showFeedbackToast('Background Removed', 'Restored default background.');
-  }, [storageKey]);
+    await cleanupReplacedBackgroundUriAsync(prevUri, null);
+    showFeedbackToast(
+      'Background Removed',
+      preferences.globalCallBackground
+        ? 'Restored global ZYRO background.'
+        : 'Restored default background.'
+    );
+  }, [storageKey, profilePrefs.background?.uri, preferences.globalCallBackground]);
 
   const handleSelectSim = useCallback(
     async (sim) => {
@@ -619,18 +790,61 @@ export default function ContactProfileScreen() {
     [storageKey, preferences.dialerSoundStyle]
   );
 
-  const handleHeroMediaError = useCallback(async () => {
-    const updated = await updateContactProfilePrefs(storageKey, {
-      background: null,
-    });
-    setProfilePrefs(updated);
-    showFeedbackToast(
-      'Background Reset',
-      'Saved background media file was unavailable.'
-    );
-  }, [storageKey]);
+  const [mediaRenderFailed, setMediaRenderFailed] = useState(false);
 
-  const activeBackground = profilePrefs.background;
+  const effectiveBackground = useMemo(() => {
+    const resolved = resolveEffectiveCallBackground({
+      contactId,
+      number: primaryNumber,
+      phones,
+      profileRecord: profilePrefs,
+      globalBackground: preferences.globalCallBackground,
+    });
+    if (mediaRenderFailed) {
+      return {
+        source: 'default',
+        uri: null,
+        type: 'default',
+        updatedAt: 0,
+        isDefault: true,
+        individualBackground: null,
+        globalBackground: null,
+      };
+    }
+    return resolved;
+  }, [
+    contactId,
+    primaryNumber,
+    phones,
+    profilePrefs,
+    preferences.globalCallBackground,
+    mediaRenderFailed,
+  ]);
+
+  useEffect(() => {
+    setMediaRenderFailed(false);
+  }, [profilePrefs.background?.uri, preferences.globalCallBackground?.uri]);
+
+  const handleHeroMediaError = useCallback(() => {
+    setMediaRenderFailed(true);
+    showFeedbackToast(
+      'Media Unavailable',
+      'Could not load the selected background media file.'
+    );
+  }, []);
+
+  const refreshRecordingsList = useCallback(async () => {
+    const recs = await loadRecordingsForContact({
+      contactId,
+      phones,
+      fallbackNumber,
+      demoMode: isDemoMode,
+    });
+    if (mountedRef.current) {
+      setRecordings(recs);
+    }
+  }, [contactId, phones, fallbackNumber, isDemoMode]);
+
   const heroHeight = Math.max(
     305,
     Math.min(350, Math.round(screenWidth * 0.78))
@@ -640,63 +854,45 @@ export default function ContactProfileScreen() {
     CONTACT_RINGTONES.find((r) => r.id === profilePrefs.ringtoneId)?.label ||
     'Ringtone';
 
-  return (
-    <SafeAreaView
-      edges={['bottom']}
-      style={{ flex: 1, backgroundColor: '#091018' }}
-    >
-      {isFocused ? (
-        <StatusBar style="light" translucent backgroundColor="transparent" />
-      ) : null}
+  const renderRecordingItem = useCallback(
+    ({ item, index }) => (
+      <CallRecordingCard
+        recording={item}
+        isLast={index === recordings.length - 1}
+        onPressMenu={setSelectedRecordingMenu}
+      />
+    ),
+    [recordings.length]
+  );
 
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ paddingBottom: 28 }}
-        showsVerticalScrollIndicator={false}
+  const recordingKeyExtractor = useCallback((item) => item.id, []);
+
+  const profileHeaderElement = (
+    <View style={{ paddingBottom: 13 }}>
+      {/* HERO BACKGROUND AREA */}
+      <View
+        style={{
+          minHeight: heroHeight,
+          width: '100%',
+          backgroundColor: '#091018',
+          overflow: 'hidden',
+        }}
       >
-        {/* HERO BACKGROUND AREA */}
-        <View
+        {/* Shared Effective Background Surface (Priority: Individual > Global > Default) */}
+        <CallBackgroundSurface
+          key={`${effectiveBackground.source}_${effectiveBackground.type}_${effectiveBackground.uri || 'default'}`}
+          background={effectiveBackground}
+          isFocused={isFocused && !mediaModalOpen}
+          onMediaError={handleHeroMediaError}
+          variant="hero"
           style={{
-            minHeight: heroHeight,
-            width: '100%',
-            backgroundColor: '#091018',
-            overflow: 'hidden',
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
           }}
-        >
-          {/* Background Layer: Custom Video / Custom Image / Default Scenic Backdrop */}
-          <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              height: heroHeight,
-            }}
-            pointerEvents="none"
-          >
-            {activeBackground?.uri ? (
-              activeBackground.type === 'video' ? (
-                <ProfileHeroVideo
-                  key={activeBackground.uri}
-                  uri={activeBackground.uri}
-                  isFocused={isFocused && !mediaModalOpen}
-                  onMediaError={handleHeroMediaError}
-                />
-              ) : (
-                <Image
-                  source={{ uri: activeBackground.uri }}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  style={{ width: '100%', height: '100%' }}
-                  onError={handleHeroMediaError}
-                />
-              )
-            ) : (
-              <DefaultHeroScenicBackdrop />
-            )}
-
-            <HeroBottomFadeOverlay />
-          </View>
+        />
 
           {/* COMPLETELY TRANSPARENT HEADER OVERLAID ON HERO MEDIA */}
           <View
@@ -797,6 +993,7 @@ export default function ContactProfileScreen() {
           {/* CENTERED AVATAR + NAME + PHONE + SIM SELECTOR */}
           <View
             style={{
+              zIndex: 10,
               paddingTop: insets.top + 64,
               paddingBottom: 14,
               paddingHorizontal: 20,
@@ -1150,7 +1347,7 @@ export default function ContactProfileScreen() {
                 <ChevronRight size={14} color="#E2E8F0" />
               </Pressable>
             </View>
-
+ 
             {recentCallsState.source === 'permission-needed' ? (
               <View className="items-center rounded-xl border border-[#1E2D3F] bg-[#0D1520] px-3 py-4">
                 <Text className="text-center text-xs text-slate-300">
@@ -1256,7 +1453,7 @@ export default function ContactProfileScreen() {
           </View>
 
           {/* 4 BOTTOM CONTACT ACTIONS */}
-          <View style={{ flexDirection: 'row', gap: 9 }}>
+          <View style={{ flexDirection: 'row', gap: 9, height: 85 }}>
             <Pressable
               onPress={handleWhatsApp}
               accessibilityRole="button"
@@ -1361,16 +1558,56 @@ export default function ContactProfileScreen() {
             </Pressable>
           </View>
         </View>
-      </ScrollView>
+
+        <CallRecordingsHeaderCard
+          count={recordings.length}
+          isDemoMode={isDemoMode}
+        />
+    </View>
+  );
+
+  return (
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: '#091018',
+        paddingBottom: insets.bottom,
+      }}
+    >
+      <StatusBar style="light" translucent backgroundColor="transparent" />
+
+      <FlatList
+        data={recordings}
+        keyExtractor={recordingKeyExtractor}
+        renderItem={renderRecordingItem}
+        ListHeaderComponent={profileHeaderElement}
+        ListFooterComponent={<CallRecordingsFooterCard visible={recordings.length > 0} />}
+        contentContainerStyle={{ paddingBottom: 28 }}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        removeClippedSubviews={false}
+      />
 
       {/* PROFILE BACKGROUND MEDIA MODAL (Triggered ONLY by upper-right Image+Camera icon) */}
       <ProfileBackgroundMediaModal
         visible={mediaModalOpen}
+        mode="individual"
         contactName={displayName}
-        currentBackground={activeBackground}
+        storageIdentifier={storageKey}
+        currentBackground={profilePrefs.background}
+        effectiveBackground={effectiveBackground}
         onApply={handleApplyBackground}
         onRemove={handleRemoveBackground}
         onClose={() => setMediaModalOpen(false)}
+      />
+
+      <RecordingActionsModalHost
+        selectedRecording={selectedRecordingMenu}
+        onCloseMenu={() => setSelectedRecordingMenu(null)}
+        onDeleted={refreshRecordingsList}
+        onRenamed={refreshRecordingsList}
       />
 
       <SimSelectorModal
@@ -1418,6 +1655,6 @@ export default function ContactProfileScreen() {
         onCallBack={dialPhoneNumber}
         onClose={() => setHistoryModalOpen(false)}
       />
-    </SafeAreaView>
+    </View>
   );
 }

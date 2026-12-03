@@ -49,7 +49,7 @@ function CustomizeCallIcon({ size, color, isDark }) {
 /**
  * Feature-rich left-to-right slide-in navigation drawer for ZYRO styled with NativeWind.
  */
-export default React.memo(function AppSidebar({ visible, onClose }) {
+export default React.memo(function AppSidebar({ visible, onClose, onCloseComplete }) {
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const sidebarWidth = Math.min(320, Math.round(screenWidth * 0.78));
@@ -91,6 +91,7 @@ export default React.memo(function AppSidebar({ visible, onClose }) {
       if (skipCloseAnimRef.current) {
         skipCloseAnimRef.current = false;
         setModalVisible(false);
+        onCloseComplete?.();
         return;
       }
 
@@ -110,10 +111,11 @@ export default React.memo(function AppSidebar({ visible, onClose }) {
       activeAnimRef.current.start(({ finished }) => {
         if (finished) {
           setModalVisible(false);
+          onCloseComplete?.();
         }
       });
     }
-  }, [visible, modalVisible, sidebarWidth, translateX, backdropOpacity]);
+  }, [visible, modalVisible, sidebarWidth, translateX, backdropOpacity, onCloseComplete]);
 
   const navigateAndClose = useCallback(
     (route, options = {}) => {
@@ -127,6 +129,7 @@ export default React.memo(function AppSidebar({ visible, onClose }) {
       skipCloseAnimRef.current = true;
       activeAnimRef.current?.stop();
       setModalVisible(false);
+      onCloseComplete?.();
       onClose?.();
 
       requestAnimationFrame(() => {

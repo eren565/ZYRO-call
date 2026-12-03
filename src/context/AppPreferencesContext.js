@@ -94,6 +94,7 @@ const DEFAULT_PREFERENCES = {
   dialerSoundEnabled: true,
   dialerSoundStyle: DEFAULT_DIALER_SOUND_ID,
   dialerHapticsEnabled: true,
+  globalCallBackground: null, // { uri: string, type: 'image' | 'video', updatedAt: number }
   callScreen: {
     backgroundStyle: 'clean-white',
     callerPhotoStyle: 'large-circle',
@@ -108,6 +109,54 @@ const DEFAULT_PREFERENCES = {
     autoReminderSuggestion: false,
   },
 };
+
+export function normalizeGlobalCallBackground(raw) {
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    typeof raw.uri === 'string' &&
+    raw.uri.trim().length > 0 &&
+    (raw.type === 'image' || raw.type === 'video')
+  ) {
+    return {
+      uri: raw.uri.trim(),
+      type: raw.type,
+      updatedAt: Number(raw.updatedAt) || Date.now(),
+    };
+  }
+  return null;
+}
+
+let cachedGlobalCallBackground = null;
+const globalBgListeners = new Set();
+
+function syncCachedGlobalCallBackground(nextBg) {
+  cachedGlobalCallBackground = nextBg || null;
+  for (const listener of globalBgListeners) {
+    try {
+      listener(cachedGlobalCallBackground);
+    } catch {
+      // Ignore individual subscriber errors.
+    }
+  }
+}
+
+/**
+ * Returns the cached global call/profile background synchronously.
+ */
+export function getCachedGlobalCallBackground() {
+  return cachedGlobalCallBackground;
+}
+
+/**
+ * Subscribes to global call/profile background updates outside React Context.
+ */
+export function subscribeGlobalCallBackground(listener) {
+  globalBgListeners.add(listener);
+  return () => {
+    globalBgListeners.delete(listener);
+  };
+}
 
 const AppPreferencesContext = createContext({
   preferences: DEFAULT_PREFERENCES,
@@ -153,6 +202,10 @@ export function AppPreferencesProvider({ children }) {
         const resolvedShape = validShapes.includes(parsed.selectedIconShape)
           ? parsed.selectedIconShape
           : resolvedIcon.shape;
+        const resolvedGlobalBg = normalizeGlobalCallBackground(
+          parsed.globalCallBackground
+        );
+        syncCachedGlobalCallBackground(resolvedGlobalBg);
 
         setPreferences((prev) => ({
           ...prev,
@@ -161,6 +214,7 @@ export function AppPreferencesProvider({ children }) {
           selectedIconShape: resolvedShape,
           selectedLoadingLogoId: resolvedIcon.loadingLogo.id,
           dialerSoundStyle: getDialerSoundById(parsed.dialerSoundStyle).id,
+          globalCallBackground: resolvedGlobalBg,
           callScreen: {
             ...prev.callScreen,
             ...(parsed.callScreen || {}),
@@ -197,6 +251,12 @@ export function AppPreferencesProvider({ children }) {
           next.selectedIconShape =
             partial.selectedIconShape || resolvedIcon.shape;
           next.selectedLoadingLogoId = resolvedIcon.loadingLogo.id;
+        }
+        if (partial && 'globalCallBackground' in partial) {
+          next.globalCallBackground = normalizeGlobalCallBackground(
+            partial.globalCallBackground
+          );
+          syncCachedGlobalCallBackground(next.globalCallBackground);
         }
         persist(next);
         return next;
@@ -245,6 +305,7 @@ export function AppPreferencesProvider({ children }) {
       callScreen: { ...DEFAULT_PREFERENCES.callScreen },
       afterCall: { ...DEFAULT_PREFERENCES.afterCall },
     };
+    syncCachedGlobalCallBackground(null);
     setPreferences(fresh);
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(fresh)).catch(
       () => {}

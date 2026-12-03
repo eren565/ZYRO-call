@@ -1,23 +1,35 @@
 import '../../global.css';
 import React, { useEffect, useMemo } from 'react';
+import { isRunningInExpoGo } from 'expo';
 import { Asset } from 'expo-asset';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ALL_LOADING_LOGO_SOURCES } from '../constants/appIcons';
 import { AppInitProvider } from '../context/AppInitContext';
 import {
   AppPreferencesProvider,
+  DARK_THEME,
   useAppPreferences,
 } from '../context/AppPreferencesContext';
 import { preloadKeypadAudio } from '../utils/keypadAudio';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+if (!isRunningInExpoGo()) {
+  try {
+    SplashScreen.setOptions({ duration: 150, fade: true });
+  } catch {
+    // Ignore on platforms/builds where setOptions is unavailable.
+  }
+}
 
 function RootNavigator() {
-  const { preferences, theme } = useAppPreferences();
+  const { preferences, theme, loaded } = useAppPreferences();
+  const rootBackground = loaded ? theme.background : DARK_THEME.background;
+  const statusBarStyle = loaded && !theme.isDark ? 'dark' : 'light';
 
   useEffect(() => {
     Asset.loadAsync(ALL_LOADING_LOGO_SOURCES).catch(() => {});
@@ -33,18 +45,14 @@ function RootNavigator() {
     () => ({
       headerShown: false,
       animation: 'slide_from_right',
-      contentStyle: { backgroundColor: theme.background },
-      freezeOnBlur: true,
+      contentStyle: { backgroundColor: rootBackground },
     }),
-    [theme.background]
+    [rootBackground]
   );
 
   return (
-    <>
-      <StatusBar
-        style={theme.isDark ? 'light' : 'dark'}
-        backgroundColor={theme.background}
-      />
+    <View style={{ flex: 1, backgroundColor: rootBackground }}>
+      <StatusBar style={statusBarStyle} backgroundColor={rootBackground} />
       <Stack screenOptions={stackScreenOptions}>
         <Stack.Screen name="index" options={{ animation: 'none' }} />
         <Stack.Screen
@@ -53,7 +61,11 @@ function RootNavigator() {
         />
         <Stack.Screen
           name="(tabs)"
-          options={{ animation: 'fade', gestureEnabled: false }}
+          options={{
+            animation: 'fade',
+            animationDuration: 160,
+            gestureEnabled: false,
+          }}
         />
         <Stack.Screen
           name="dialer"
@@ -128,10 +140,22 @@ function RootNavigator() {
         />
         <Stack.Screen
           name="contact-profile"
-          options={{ animation: 'slide_from_right' }}
+          options={{
+            animation: 'none',
+            contentStyle: { backgroundColor: '#091018' },
+          }}
+        />
+        <Stack.Screen
+          name="call-screen"
+          options={{
+            animation: 'fade',
+            animationDuration: 150,
+            gestureEnabled: false,
+            contentStyle: { backgroundColor: '#07101A' },
+          }}
         />
       </Stack>
-    </>
+    </View>
   );
 }
 
@@ -140,7 +164,9 @@ function RootNavigator() {
  */
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView
+      style={{ flex: 1, backgroundColor: DARK_THEME.background }}
+    >
       <SafeAreaProvider>
         <AppPreferencesProvider>
           <AppInitProvider>

@@ -26,7 +26,9 @@ import {
   setContactFavoriteStatus,
   subscribeFavorites,
 } from '../../utils/favoritesStorage';
+import { launchZyroCall } from '../../utils/callLauncher';
 import { safeNavigate, safePush } from '../../utils/navigation';
+import { isNativeCallLogAvailable } from '../../../modules/zyro-sim-manager';
 
 const FavoriteRowSeparator = () => (
   <View style={{ height: CARD_METRICS.gap }} />
@@ -127,7 +129,7 @@ const FavoriteTabRow = React.memo(
           </Pressable>
 
           <Pressable
-            onPress={() => onDirectCall(primaryNumber)}
+            onPress={() => onDirectCall(primaryNumber, fav)}
             accessibilityRole="button"
             accessibilityLabel={`Call ${fav.name}`}
             style={{
@@ -163,6 +165,9 @@ export default function FavoritesScreen() {
   const [permissionStatus, setPermissionStatus] = useState(
     initialContactsSnapshot.status
   );
+  const [contactsHydrated, setContactsHydrated] = useState(
+    Boolean(initialContactsSnapshot.hydrated)
+  );
   const [favoriteState, setFavoriteState] = useState(getCachedFavoriteState);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -172,21 +177,34 @@ export default function FavoritesScreen() {
         fetchDeviceContacts(requestIfNeeded),
         loadFavoriteState(),
       ]);
-      setPermissionStatus(contactsResult.status);
-      setContacts(contactsResult.contacts);
-      setFavoriteState(favState);
+      setPermissionStatus((prev) =>
+        prev === contactsResult.status ? prev : contactsResult.status
+      );
+      setContacts((prev) =>
+        prev === contactsResult.contacts ? prev : contactsResult.contacts
+      );
+      setFavoriteState((prev) => (prev === favState ? prev : favState));
+      setContactsHydrated(true);
     } catch {
       setPermissionStatus('denied');
+      setContactsHydrated(true);
     }
   }, []);
 
   useEffect(() => {
     const unsubscribeFavorites = subscribeFavorites((nextState) => {
-      setFavoriteState(nextState);
+      setFavoriteState((prev) => (prev === nextState ? prev : nextState));
     });
     const unsubscribeContacts = subscribeContactsCache((snapshot) => {
-      setPermissionStatus(snapshot.status);
-      setContacts(snapshot.contacts);
+      setPermissionStatus((prev) =>
+        prev === snapshot.status ? prev : snapshot.status
+      );
+      setContacts((prev) =>
+        prev === snapshot.contacts ? prev : snapshot.contacts
+      );
+      if (snapshot.hydrated) {
+        setContactsHydrated(true);
+      }
     });
     return () => {
       unsubscribeFavorites();
@@ -200,14 +218,20 @@ export default function FavoritesScreen() {
       Promise.all([fetchDeviceContacts(false), loadFavoriteState()])
         .then(([contactsResult, favState]) => {
           if (!active) return;
-          setPermissionStatus(contactsResult.status);
+          setPermissionStatus((prev) =>
+            prev === contactsResult.status ? prev : contactsResult.status
+          );
           setContacts((prev) =>
             prev === contactsResult.contacts ? prev : contactsResult.contacts
           );
           setFavoriteState((prev) => (prev === favState ? prev : favState));
+          setContactsHydrated(true);
         })
         .catch(() => {
-          if (active) setPermissionStatus('denied');
+          if (active) {
+            setPermissionStatus('denied');
+            setContactsHydrated(true);
+          }
         });
       return () => {
         active = false;
@@ -243,10 +267,17 @@ export default function FavoritesScreen() {
     setContactFavoriteStatus(favId, false);
   }, []);
 
-  const handleDirectCall = useCallback((primaryNumber) => {
-    const clean = primaryNumber.replace(/[^\d+*#]/g, '');
+  const handleDirectCall = useCallback((primaryNumber, favContact = null) => {
+    const clean = (primaryNumber || '').replace(/[^\d+*#]/g, '');
     if (!clean) return;
-    Linking.openURL(`tel:${clean}`).catch(() => {});
+    launchZyroCall({
+      number: primaryNumber,
+      contactId: favContact?.id || '',
+      name: favContact?.name || '',
+      imageUri: favContact?.imageUri || '',
+      demoMode: !isNativeCallLogAvailable(),
+      mode: 'outgoing',
+    });
   }, []);
 
   const handleBrowseContacts = useCallback(() => {
@@ -281,19 +312,23 @@ export default function FavoritesScreen() {
           style={{ color: theme.textPrimary }}
           className="text-center text-base font-semibold"
         >
-          {favoriteContacts.length === 0
-            ? 'No favorite contacts yet'
-            : 'No matching favorites found'}
+          {!contactsHydrated && favoriteContacts.length === 0
+            ? 'Loading favorites...'
+            : favoriteContacts.length === 0
+              ? 'No favorite contacts yet'
+              : 'No matching favorites found'}
         </Text>
         <Text
           style={{ color: theme.textSecondary }}
           className="mt-1.5 text-center text-sm"
         >
-          {favoriteContacts.length === 0
-            ? 'Star any contact in the Contacts tab to pin them here and in the ZYRO Dialer.'
-            : 'Try another name or phone number.'}
+          {!contactsHydrated && favoriteContacts.length === 0
+            ? 'Syncing saved favorites and device contacts.'
+            : favoriteContacts.length === 0
+              ? 'Star any contact in the Contacts tab to pin them here and in the ZYRO Dialer.'
+              : 'Try another name or phone number.'}
         </Text>
-        {favoriteContacts.length === 0 ? (
+        {contactsHydrated && favoriteContacts.length === 0 ? (
           <Pressable
             onPress={handleBrowseContacts}
             style={{ backgroundColor: theme.accent }}
@@ -311,6 +346,7 @@ export default function FavoritesScreen() {
       theme.accent,
       theme.textPrimary,
       theme.textSecondary,
+      contactsHydrated,
       favoriteContacts.length,
       handleBrowseContacts,
     ]

@@ -275,11 +275,7 @@ export default function AvatarLibraryScreen() {
                 <View className="flex-row items-start justify-between gap-3">
                   <View className="flex-1 flex-row items-center gap-3.5">
                     {collection.previewSource ? (
-                      <Image
-                        source={collection.previewSource}
-                        recyclingKey={collection.id}
-                        cachePolicy="memory-disk"
-                        contentFit="cover"
+                      <View
                         style={{
                           width: 64,
                           height: 64,
@@ -290,8 +286,21 @@ export default function AvatarLibraryScreen() {
                             : isDark
                               ? '#3E4250'
                               : '#E2E8F0',
+                          backgroundColor: isDark ? '#252834' : '#F1F5F9',
+                          overflow: 'hidden',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: collection.hasTransparentPngs ? 4 : 0,
                         }}
-                      />
+                      >
+                        <Image
+                          source={collection.previewSource}
+                          recyclingKey={collection.id}
+                          cachePolicy="memory-disk"
+                          contentFit={collection.hasTransparentPngs ? 'contain' : 'cover'}
+                          style={{ width: '100%', height: '100%' }}
+                        />
+                      </View>
                     ) : (
                       <View
                         className={`h-16 w-16 items-center justify-center rounded-full border-2 bg-green-500/15 ${

@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  InteractionManager,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -22,7 +21,8 @@ import {
 import { Check, Phone, Star, User, UserPlus } from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
 import { useAppPreferences } from '../context/AppPreferencesContext';
-import { invalidateContactsCache } from '../utils/contactsHelper';
+import { saveDemoContact } from '../utils/callHistoryHelper';
+import { invalidateContactsCache, isCompletePhoneNumber } from '../utils/contactsHelper';
 import { setContactFavoriteStatus } from '../utils/favoritesStorage';
 import { safeBack } from '../utils/navigation';
 
@@ -47,10 +47,10 @@ export default function AddContactScreen() {
   const firstNameInputRef = useRef(null);
 
   useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
+    const timer = setTimeout(() => {
       firstNameInputRef.current?.focus();
-    });
-    return () => task.cancel();
+    }, 120);
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -62,16 +62,39 @@ export default function AddContactScreen() {
   const trimmedFirst = firstName.trim();
   const trimmedLast = lastName.trim();
   const trimmedPhone = phoneNumber.trim();
+  const hasCompletePhone = isCompletePhoneNumber(trimmedPhone);
   const canSave =
     (trimmedFirst.length > 0 || trimmedLast.length > 0) &&
-    trimmedPhone.length > 0 &&
+    hasCompletePhone &&
     !saving;
 
   const handleSave = async () => {
-    if (!canSave) return;
+    if (!canSave) {
+      if (!hasCompletePhone && trimmedPhone.length > 0) {
+        Alert.alert(
+          'Incomplete Phone Number',
+          'Enter a complete phone number with subscriber digits (a country code like +91 alone is not a full number).'
+        );
+      }
+      return;
+    }
 
     setSaving(true);
     try {
+      if (params.demoMode === 'true') {
+        const fullName = [trimmedFirst, trimmedLast].filter(Boolean).join(' ');
+        const createdDemo = await saveDemoContact({
+          name: fullName,
+          number: trimmedPhone,
+          label: phoneLabel,
+        });
+        if (markAsFavorite && createdDemo?.id) {
+          await setContactFavoriteStatus(createdDemo.id, true);
+        }
+        safeBack();
+        return;
+      }
+
       const perm = await getPermissionsAsync();
       let status = perm.status;
       let canAskAgain = perm.canAskAgain !== false;

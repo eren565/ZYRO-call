@@ -1,9 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, Phone, Smartphone } from 'lucide-react-native';
+import { Check, Image as ImageIcon, Phone, PhoneIncoming, Smartphone } from 'lucide-react-native';
 import SubScreenHeader from '../components/common/SubScreenHeader';
+import CallBackgroundSurface from '../components/profile/CallBackgroundSurface';
+import ProfileBackgroundMediaModal from '../components/profile/ProfileBackgroundMediaModal';
 import { useAppPreferences } from '../context/AppPreferencesContext';
+import { cleanupReplacedBackgroundUriAsync } from '../utils/callBackgroundSystem';
+import { launchZyroCall } from '../utils/callLauncher';
+import { isNativeCallLogAvailable } from '../../modules/zyro-sim-manager';
 
 const SECTIONS = [
   {
@@ -60,8 +65,11 @@ const SECTIONS = [
  * Screen for configuring incoming and outgoing call screen presets.
  */
 export default function CustomizeCallScreen() {
-  const { preferences, theme, updateCallScreenPref } = useAppPreferences();
+  const { preferences, theme, updatePreferences, updateCallScreenPref } = useAppPreferences();
+  const [globalModalOpen, setGlobalModalOpen] = useState(false);
   const callScreen = preferences.callScreen;
+  const globalBg = preferences.globalCallBackground || null;
+  const isDemoMode = !isNativeCallLogAvailable();
 
   return (
     <SafeAreaView
@@ -82,55 +90,89 @@ export default function CustomizeCallScreen() {
         {/* Live preview card */}
         <View
           style={{
-            backgroundColor:
-              callScreen.backgroundStyle === 'dark-slate'
-                ? '#17181D'
-                : callScreen.backgroundStyle === 'soft-green'
-                ? '#ECFDF5'
-                : theme.surface,
             borderColor: theme.divider,
+            overflow: 'hidden',
+            minHeight: 196,
           }}
-          className="items-center rounded-2xl border p-5"
+          className="items-center justify-center rounded-2xl border p-5"
         >
-          <Text
-            style={{
-              color:
-                callScreen.backgroundStyle === 'dark-slate'
-                  ? '#9CA3AF'
-                  : theme.textSecondary,
-            }}
-            className="text-xs font-semibold uppercase tracking-wider"
-          >
-            Preview · {callScreen.callTheme}
+          <CallBackgroundSurface
+            background={
+              globalBg || { source: 'default', type: 'default', uri: null }
+            }
+            isFocused={!globalModalOpen}
+            variant="fullscreen"
+            onMediaError={() => updatePreferences({ globalCallBackground: null })}
+          />
+          <Text className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+            Preview · {globalBg ? (globalBg.type === 'video' ? 'Global Video' : 'Global Image') : callScreen.callTheme}
           </Text>
           <View
-            style={{ backgroundColor: 'rgba(34, 197, 94, 0.16)' }}
+            style={{ backgroundColor: 'rgba(34, 197, 94, 0.2)' }}
             className={`mt-4 h-16 w-16 items-center justify-center ${
               callScreen.callerPhotoStyle === 'rounded-card'
                 ? 'rounded-2xl'
                 : 'rounded-full'
             }`}
           >
-            <Smartphone size={28} color={theme.accent} />
+            <Smartphone size={28} color="#22D3EE" />
           </View>
-          <Text
-            style={{
-              color:
-                callScreen.backgroundStyle === 'dark-slate'
-                  ? '#F9FAFB'
-                  : theme.textPrimary,
-            }}
-            className="mt-3 text-base font-bold"
-          >
+          <Text className="mt-3 text-base font-bold text-white">
             Incoming ZYRO Call
           </Text>
-          <View className="mt-4 flex-row items-center gap-4">
-            <View
-              style={{ backgroundColor: theme.accent }}
-              className="h-11 w-11 items-center justify-center rounded-full"
+          <View className="mt-4 flex-row flex-wrap items-center justify-center gap-2.5">
+            <Pressable
+              onPress={() => setGlobalModalOpen(true)}
+              style={{
+                backgroundColor: 'rgba(14, 23, 36, 0.85)',
+                borderColor: 'rgba(56, 189, 248, 0.5)',
+              }}
+              className="flex-row items-center gap-1.5 rounded-full border px-3.5 py-2"
             >
-              <Phone size={18} color="#FFFFFF" />
-            </View>
+              <ImageIcon size={14} color="#38BDF8" />
+              <Text className="text-xs font-bold text-white">
+                {globalBg ? 'Edit Global Background' : 'Set Global Background'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() =>
+                launchZyroCall({
+                  mode: 'incoming',
+                  name: isDemoMode ? 'Vikram Patel' : 'ZYRO Caller Preview',
+                  number: '+91 98980 12345',
+                  contactId: isDemoMode ? 'demo-vikram' : '',
+                  demoMode: isDemoMode,
+                  autoPlaceNative: false,
+                })
+              }
+              style={{ backgroundColor: '#16A34A' }}
+              className="flex-row items-center gap-1.5 rounded-full px-3.5 py-2"
+            >
+              <PhoneIncoming size={14} color="#FFFFFF" />
+              <Text className="text-xs font-bold text-white">Test Incoming</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() =>
+                launchZyroCall({
+                  mode: 'outgoing',
+                  name: isDemoMode ? 'Vikram Patel' : 'ZYRO Caller Preview',
+                  number: '+91 98980 12345',
+                  contactId: isDemoMode ? 'demo-vikram' : '',
+                  demoMode: isDemoMode,
+                  autoPlaceNative: false,
+                })
+              }
+              style={{
+                backgroundColor: 'rgba(14, 165, 233, 0.25)',
+                borderColor: '#38BDF8',
+              }}
+              className="flex-row items-center gap-1.5 rounded-full border px-3.5 py-2"
+            >
+              <Phone size={14} color="#FFFFFF" />
+              <Text className="text-xs font-bold text-white">Test Outgoing</Text>
+            </Pressable>
           </View>
         </View>
 
@@ -189,6 +231,23 @@ export default function CustomizeCallScreen() {
           </View>
         ))}
       </ScrollView>
+
+      <ProfileBackgroundMediaModal
+        visible={globalModalOpen}
+        mode="global"
+        currentBackground={globalBg}
+        onApply={async (media) => {
+          const prevUri = preferences.globalCallBackground?.uri;
+          updatePreferences({ globalCallBackground: media });
+          await cleanupReplacedBackgroundUriAsync(prevUri, media?.uri);
+        }}
+        onRemove={async () => {
+          const prevUri = preferences.globalCallBackground?.uri;
+          updatePreferences({ globalCallBackground: null });
+          await cleanupReplacedBackgroundUriAsync(prevUri, null);
+        }}
+        onClose={() => setGlobalModalOpen(false)}
+      />
     </SafeAreaView>
   );
 }
